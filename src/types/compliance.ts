@@ -48,7 +48,7 @@ export interface ComplianceItem {
   applicableSpecialNote?: string;
 }
 
-export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'exempt';
+export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'exempt' | 'finance' | 'audit';
 
 export interface CompanyTask {
   itemId: string;

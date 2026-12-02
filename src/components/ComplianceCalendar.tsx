@@ -198,6 +198,21 @@ export const ComplianceCalendar: React.FC<ComplianceCalendarProps> = ({
                         進行中
                       </span>
                     )}
+                    {status === 'finance' && (
+                      <span className="text-[10px] text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
+                        財 (財務部)
+                      </span>
+                    )}
+                    {status === 'audit' && (
+                      <span className="text-[10px] text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                        稽 (稽核部)
+                      </span>
+                    )}
+                    {status === 'exempt' && (
+                      <span className="text-[10px] text-purple-700 font-bold bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">
+                        免申報
+                      </span>
+                    )}
                     {isHighRisk && (
                       <span className="flex items-center gap-1 text-[11px] text-rose-600 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
                         <AlertCircle className="w-3 h-3" />

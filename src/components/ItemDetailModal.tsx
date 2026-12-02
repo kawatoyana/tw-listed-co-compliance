@@ -156,23 +156,33 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
               <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
                 {periodLabel}
               </span>
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs">
-                {(['pending', 'in_progress', 'completed', 'exempt'] as TaskStatus[]).map((st) => {
+              <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg text-xs flex-wrap">
+                {(['pending', 'in_progress', 'completed', 'finance', 'audit', 'exempt'] as TaskStatus[]).map((st) => {
                   const labels: Record<TaskStatus, string> = {
                     pending: '待處理',
                     in_progress: '進行中',
                     completed: '已完成',
+                    finance: '財 (財務部)',
+                    audit: '稽 (稽核部)',
                     exempt: '免申報',
+                  };
+                  const activeColors: Record<TaskStatus, string> = {
+                    pending: 'bg-white text-slate-900 shadow-xs',
+                    in_progress: 'bg-blue-600 text-white shadow-xs',
+                    completed: 'bg-emerald-600 text-white shadow-xs',
+                    finance: 'bg-indigo-600 text-white shadow-xs',
+                    audit: 'bg-amber-600 text-white shadow-xs',
+                    exempt: 'bg-purple-600 text-white shadow-xs',
                   };
                   const isCurrent = taskStatus === st;
                   return (
                     <button
                       key={st}
-                      onClick={() => onUpdateStatus(item.id, st)}
+                      onClick={() => onUpdateStatus(item.id, isCurrent && st !== 'pending' ? 'pending' : st)}
                       className={`px-2.5 py-1 rounded font-medium transition-colors ${
                         isCurrent
-                          ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          ? activeColors[st]
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       {labels[st]}

@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
-import { PieChart, CheckCircle2, Clock, CircleDashed, AlertCircle, ArrowRight, RotateCcw, ShieldCheck } from 'lucide-react';
+import {
+  PieChart,
+  CheckCircle2,
+  Clock,
+  CircleDashed,
+  AlertCircle,
+  ArrowRight,
+  RotateCcw,
+  Landmark,
+  ShieldCheck,
+} from 'lucide-react';
 
 interface ComplianceProgressDonutProps {
   totalCount: number;
@@ -7,7 +17,11 @@ interface ComplianceProgressDonutProps {
   inProgressCount: number;
   pendingCount: number;
   exemptCount?: number;
-  selectedStatus?: string; // 'ALL' | 'completed' | 'in_progress' | 'pending' | 'exempt'
+  financeCount?: number;
+  auditCount?: number;
+  selectedYear?: number;
+  selectedMonth?: number;
+  selectedStatus?: string; // 'ALL' | 'completed' | 'in_progress' | 'pending' | 'exempt' | 'finance' | 'audit'
   onSelectStatus?: (status: string) => void;
   onNavigateToChecklist?: () => void;
 }
@@ -18,53 +32,63 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
   inProgressCount,
   pendingCount,
   exemptCount = 0,
+  financeCount = 0,
+  auditCount = 0,
+  selectedYear,
+  selectedMonth,
   selectedStatus = 'ALL',
   onSelectStatus,
   onNavigateToChecklist,
 }) => {
   const [hoveredSegment, setHoveredSegment] = useState<string | null>(null);
 
+  const now = new Date();
+  const activeYear = selectedYear ?? now.getFullYear();
+  const activeMonth = selectedMonth ?? now.getMonth() + 1;
+
   const safeTotal = totalCount > 0 ? totalCount : 1;
+  const handledCount = completedCount + exemptCount + financeCount + auditCount;
 
   // Percentage calculations
-  const completedPercent = Math.round((completedCount / safeTotal) * 100);
-  const inProgressPercent = Math.round((inProgressCount / safeTotal) * 100);
-  const exemptPercent = Math.round((exemptCount / safeTotal) * 100);
-  const pendingPercent = Math.max(0, 100 - completedPercent - inProgressPercent - exemptPercent);
+  const handledPercent = totalCount > 0 ? Math.round((handledCount / safeTotal) * 100) : 0;
+  const completedPercent = totalCount > 0 ? Math.round((completedCount / safeTotal) * 100) : 0;
+  const inProgressPercent = totalCount > 0 ? Math.round((inProgressCount / safeTotal) * 100) : 0;
+  const financePercent = totalCount > 0 ? Math.round((financeCount / safeTotal) * 100) : 0;
+  const auditPercent = totalCount > 0 ? Math.round((auditCount / safeTotal) * 100) : 0;
+  const exemptPercent = totalCount > 0 ? Math.round((exemptCount / safeTotal) * 100) : 0;
+  const pendingPercent = totalCount > 0 ? Math.round((pendingCount / safeTotal) * 100) : 0;
 
   // SVG Geometry constants
-  const size = 136;
-  const strokeWidth = 14;
-  const radius = (size - strokeWidth) / 2; // (136 - 14) / 2 = 61
-  const center = size / 2; // 68
-  const circumference = 2 * Math.PI * radius; // ~383.27
+  const size = 144;
+  const strokeWidth = 15;
+  const radius = (size - strokeWidth) / 2;
+  const center = size / 2;
+  const circumference = 2 * Math.PI * radius;
 
   // Length calculations for segments
-  const cRatio = completedCount / safeTotal;
-  const pRatio = inProgressCount / safeTotal;
-  const exRatio = exemptCount / safeTotal;
-  const pendRatio = Math.max(0, 1 - cRatio - pRatio - exRatio);
+  const cLength = circumference * (completedCount / safeTotal);
+  const finLength = circumference * (financeCount / safeTotal);
+  const audLength = circumference * (auditCount / safeTotal);
+  const exLength = circumference * (exemptCount / safeTotal);
+  const pLength = circumference * (inProgressCount / safeTotal);
+  const pendLength = Math.max(0, circumference - cLength - finLength - audLength - exLength - pLength);
 
-  const cLength = circumference * cRatio;
-  const pLength = circumference * pRatio;
-  const exLength = circumference * exRatio;
-  const pendLength = circumference * pendRatio;
-
-  // Segment offsets (anticlockwise stacking from 12 o'clock)
+  // Segment offsets
   const cOffset = 0;
-  const pOffset = -cLength;
-  const exOffset = -(cLength + pLength);
-  const pendOffset = -(cLength + pLength + exLength);
+  const finOffset = -cLength;
+  const audOffset = -(cLength + finLength);
+  const exOffset = -(cLength + finLength + audLength);
+  const pOffset = -(cLength + finLength + audLength + exLength);
+  const pendOffset = -(cLength + finLength + audLength + exLength + pLength);
 
   const statusCategories = [
     {
       id: 'completed',
-      label: '已完成',
+      label: '已完成 (✓)',
       count: completedCount,
       percent: completedPercent,
       color: '#10b981', // emerald-500
-      badgeBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      activeRing: 'ring-2 ring-emerald-500 bg-emerald-50/80',
+      activeRing: 'ring-2 ring-emerald-500 bg-emerald-50/80 border-emerald-300',
       icon: CheckCircle2,
     },
     {
@@ -73,8 +97,7 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
       count: inProgressCount,
       percent: inProgressPercent,
       color: '#3b82f6', // blue-500
-      badgeBg: 'bg-blue-50 text-blue-700 border-blue-200',
-      activeRing: 'ring-2 ring-blue-500 bg-blue-50/80',
+      activeRing: 'ring-2 ring-blue-500 bg-blue-50/80 border-blue-300',
       icon: Clock,
     },
     {
@@ -83,24 +106,37 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
       count: pendingCount,
       percent: pendingPercent,
       color: '#cbd5e1', // slate-300
-      badgeBg: 'bg-slate-100 text-slate-700 border-slate-200',
-      activeRing: 'ring-2 ring-slate-400 bg-slate-100',
+      activeRing: 'ring-2 ring-slate-400 bg-slate-100 border-slate-300',
       icon: CircleDashed,
     },
-  ];
-
-  if (exemptCount > 0) {
-    statusCategories.push({
+    {
+      id: 'finance',
+      label: '財 (財務部)',
+      count: financeCount,
+      percent: financePercent,
+      color: '#6366f1', // indigo-500
+      activeRing: 'ring-2 ring-indigo-500 bg-indigo-50/80 border-indigo-300',
+      icon: Landmark,
+    },
+    {
+      id: 'audit',
+      label: '稽 (稽核部)',
+      count: auditCount,
+      percent: auditPercent,
+      color: '#f59e0b', // amber-500
+      activeRing: 'ring-2 ring-amber-500 bg-amber-50/80 border-amber-300',
+      icon: ShieldCheck,
+    },
+    {
       id: 'exempt',
-      label: '免申報',
+      label: '免 (免申報)',
       count: exemptCount,
       percent: exemptPercent,
       color: '#a855f7', // purple-500
-      badgeBg: 'bg-purple-50 text-purple-700 border-purple-200',
-      activeRing: 'ring-2 ring-purple-500 bg-purple-50/80',
+      activeRing: 'ring-2 ring-purple-500 bg-purple-50/80 border-purple-300',
       icon: AlertCircle,
-    });
-  }
+    },
+  ];
 
   const handleStatusClick = (statusId: string) => {
     if (!onSelectStatus) return;
@@ -114,16 +150,16 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
   return (
     <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs transition-all">
       {/* Top Header of the Widget */}
-      <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
+      <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 flex-wrap gap-2">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200/60">
             <PieChart className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
-              <span>發行人合規申報進度總覽</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded">
-                環形統計
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2 flex-wrap">
+              <span>發行人合規申報進度總覽（{activeYear}年{activeMonth}月）</span>
+              <span className="text-[10px] font-mono px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded font-bold">
+                僅統計當月申報項目 · 共 {totalCount} 項
               </span>
             </h3>
           </div>
@@ -141,7 +177,7 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
       </div>
 
       {/* Main Content: Ring Donut on Left + Status Breakdown on Right */}
-      <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
+      <div className="flex flex-col md:flex-row items-center gap-4 sm:gap-6">
         {/* SVG Circular Progress Ring */}
         <div className="relative shrink-0 flex items-center justify-center">
           <svg
@@ -160,7 +196,7 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
               strokeWidth={strokeWidth}
             />
 
-            {/* Segment 3: 未開始 (Pending) */}
+            {/* Pending */}
             {pendLength > 0 && (
               <circle
                 cx={center}
@@ -179,26 +215,7 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
               />
             )}
 
-            {/* Segment 4: 免申報 (Exempt) if any */}
-            {exLength > 0 && (
-              <circle
-                cx={center}
-                cy={center}
-                r={radius}
-                fill="transparent"
-                stroke={hoveredSegment === 'exempt' ? '#9333ea' : '#a855f7'}
-                strokeWidth={hoveredSegment === 'exempt' ? strokeWidth + 2 : strokeWidth}
-                strokeDasharray={`${exLength} ${circumference - exLength}`}
-                strokeDashoffset={exOffset}
-                strokeLinecap="butt"
-                className="transition-all duration-300 cursor-pointer"
-                onMouseEnter={() => setHoveredSegment('exempt')}
-                onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => handleStatusClick('exempt')}
-              />
-            )}
-
-            {/* Segment 2: 進行中 (In Progress) */}
+            {/* In Progress */}
             {pLength > 0 && (
               <circle
                 cx={center}
@@ -217,7 +234,64 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
               />
             )}
 
-            {/* Segment 1: 已完成 (Completed) */}
+            {/* Exempt (免) */}
+            {exLength > 0 && (
+              <circle
+                cx={center}
+                cy={center}
+                r={radius}
+                fill="transparent"
+                stroke={hoveredSegment === 'exempt' ? '#9333ea' : '#a855f7'}
+                strokeWidth={hoveredSegment === 'exempt' ? strokeWidth + 2 : strokeWidth}
+                strokeDasharray={`${exLength} ${circumference - exLength}`}
+                strokeDashoffset={exOffset}
+                strokeLinecap="butt"
+                className="transition-all duration-300 cursor-pointer"
+                onMouseEnter={() => setHoveredSegment('exempt')}
+                onMouseLeave={() => setHoveredSegment(null)}
+                onClick={() => handleStatusClick('exempt')}
+              />
+            )}
+
+            {/* Audit (稽) */}
+            {audLength > 0 && (
+              <circle
+                cx={center}
+                cy={center}
+                r={radius}
+                fill="transparent"
+                stroke={hoveredSegment === 'audit' ? '#d97706' : '#f59e0b'}
+                strokeWidth={hoveredSegment === 'audit' ? strokeWidth + 2 : strokeWidth}
+                strokeDasharray={`${audLength} ${circumference - audLength}`}
+                strokeDashoffset={audOffset}
+                strokeLinecap="butt"
+                className="transition-all duration-300 cursor-pointer"
+                onMouseEnter={() => setHoveredSegment('audit')}
+                onMouseLeave={() => setHoveredSegment(null)}
+                onClick={() => handleStatusClick('audit')}
+              />
+            )}
+
+            {/* Finance (財) */}
+            {finLength > 0 && (
+              <circle
+                cx={center}
+                cy={center}
+                r={radius}
+                fill="transparent"
+                stroke={hoveredSegment === 'finance' ? '#4f46e5' : '#6366f1'}
+                strokeWidth={hoveredSegment === 'finance' ? strokeWidth + 2 : strokeWidth}
+                strokeDasharray={`${finLength} ${circumference - finLength}`}
+                strokeDashoffset={finOffset}
+                strokeLinecap="butt"
+                className="transition-all duration-300 cursor-pointer"
+                onMouseEnter={() => setHoveredSegment('finance')}
+                onMouseLeave={() => setHoveredSegment(null)}
+                onClick={() => handleStatusClick('finance')}
+              />
+            )}
+
+            {/* Completed (✓) */}
             {cLength > 0 && (
               <circle
                 cx={center}
@@ -240,20 +314,20 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
           {/* Central Percentage & Label */}
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center select-none pointer-events-none">
             <span className="text-2xl font-black font-mono tracking-tight text-slate-900 leading-none">
-              {completedPercent}%
+              {handledPercent}%
             </span>
-            <span className="text-[10px] font-bold text-slate-500 mt-1 uppercase tracking-wider">
-              合規達成率
+            <span className="text-[10px] font-bold text-slate-500 mt-1 tracking-wider">
+              當月達成率
             </span>
             <span className="text-[11px] font-mono font-medium text-slate-400 mt-0.5">
-              {completedCount} / {totalCount}
+              {handledCount} / {totalCount}
             </span>
           </div>
         </div>
 
         {/* Status Breakdown Legend & Interactive Filter Cards */}
-        <div className="flex-1 w-full space-y-2">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="flex-1 w-full space-y-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             {statusCategories.map(st => {
               const Icon = st.icon;
               const isSelected = selectedStatus === st.id;
@@ -266,7 +340,7 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
                   onClick={() => handleStatusClick(st.id)}
                   onMouseEnter={() => setHoveredSegment(st.id)}
                   onMouseLeave={() => setHoveredSegment(null)}
-                  title={`點擊篩選「${st.label}」項目 (${st.count} 項)`}
+                  title={`點擊篩選「${st.label}」當月項目 (${st.count} 項)`}
                   className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
                     isSelected
                       ? st.activeRing
@@ -275,29 +349,29 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
                       : 'border-slate-200 bg-slate-50/30 hover:border-slate-300 hover:bg-slate-50'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <span className="text-[11px] font-semibold text-slate-700 flex items-center gap-1 whitespace-nowrap">
                       <span
-                        className="w-2.5 h-2.5 rounded-full inline-block"
+                        className="w-2 h-2 rounded-full inline-block shrink-0"
                         style={{ backgroundColor: st.color }}
                       />
                       <span>{st.label}</span>
                     </span>
-                    <Icon className="w-3.5 h-3.5 text-slate-400" />
+                    <Icon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   </div>
 
-                  <div className="flex items-baseline justify-between mt-1">
+                  <div className="flex items-baseline justify-between mt-0.5">
                     <span className="text-base font-bold font-mono text-slate-900 tabular-nums">
                       {st.count}
-                      <span className="text-xs font-normal text-slate-500 ml-0.5">項</span>
+                      <span className="text-[11px] font-normal text-slate-500 ml-0.5">項</span>
                     </span>
-                    <span className="text-xs font-mono font-semibold text-slate-500">
+                    <span className="text-[11px] font-mono font-semibold text-slate-500">
                       {st.percent}%
                     </span>
                   </div>
 
                   {/* Tiny progress fill bar */}
-                  <div className="w-full h-1 bg-slate-200 rounded-full mt-2 overflow-hidden">
+                  <div className="w-full h-1 bg-slate-200 rounded-full mt-1.5 overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all duration-500"
                       style={{
@@ -312,16 +386,16 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
           </div>
 
           {/* Bottom Footnote & Shortcut to Checklist */}
-          <div className="flex items-center justify-between pt-1 text-[11px] text-slate-400">
-            <span className="flex items-center gap-1">
-              <span>💡 點擊上方任一狀態卡片，可在下方總覽表即時過濾該狀態項目</span>
+          <div className="flex items-center justify-between pt-0.5 text-[11px] text-slate-400 flex-wrap gap-2">
+            <span>
+              💡 達成率包含「已完成 (✓)」與已分工／免報之「財、稽、免」項目；點擊任一狀態卡片可直接過濾當月總覽。
             </span>
 
             {onNavigateToChecklist && (
               <button
                 type="button"
                 onClick={onNavigateToChecklist}
-                className="text-blue-600 hover:text-blue-800 font-medium inline-flex items-center gap-0.5 whitespace-nowrap ml-2"
+                className="text-blue-600 hover:text-blue-800 font-medium inline-flex items-center gap-0.5 whitespace-nowrap"
               >
                 <span>前往待辦清單勾選</span>
                 <ArrowRight className="w-3 h-3" />

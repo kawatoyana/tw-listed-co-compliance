@@ -22,6 +22,12 @@ import {
   getTaskStatusForPeriod,
   setTaskStatusForPeriod,
 } from './utils/periodTasks';
+import {
+  MeetingSchedule,
+  MEETING_SCHEDULE_STORAGE_KEY,
+  loadMeetingSchedule,
+  isItemDueInMonth,
+} from './utils/meetingSchedule';
 import { Download, FileText, ExternalLink, ShieldCheck, CheckCircle2, BellRing, ArrowRight, Calendar, Sparkles, AlertTriangle } from 'lucide-react';
 
 export default function App() {
@@ -64,6 +70,11 @@ export default function App() {
     loadPeriodTasks(COMPLIANCE_ITEMS)
   );
 
+  // Track Board Meeting & Shareholders' Meeting dates (auto-links related filings into the corresponding month)
+  const [meetingSchedule, setMeetingSchedule] = useState<MeetingSchedule>(() =>
+    loadMeetingSchedule()
+  );
+
   // Custom tasks (e.g., from AGM/Buyback deadline calculator)
   const [customTasks, setCustomTasks] = useState<CustomTask[]>(() => {
     if (typeof window !== 'undefined') {
@@ -104,6 +115,15 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(PERIOD_TASKS_STORAGE_KEY, JSON.stringify(periodTasks));
   }, [periodTasks]);
+
+  // Persist Board / Shareholder meeting schedule
+  useEffect(() => {
+    try {
+      localStorage.setItem(MEETING_SCHEDULE_STORAGE_KEY, JSON.stringify(meetingSchedule));
+    } catch (e) {
+      console.error('Failed to persist meeting schedule', e);
+    }
+  }, [meetingSchedule]);
 
   // Resolved flat task map for the currently selected (selectedYear, selectedMonth)
   const tasks = useMemo<Record<string, TaskStatus>>(() => {
@@ -224,32 +244,58 @@ export default function App() {
     setSelectedMonth(month);
   };
 
-  // Completed & Status counts for header badge and progress donut chart
+  // Global Navbar badge counts (all tracked items in selected period)
   const completedCount = useMemo(() => {
-    const standardDone = Object.values(tasks).filter(s => s === 'completed').length;
-    const customDone = customTasks.filter(t => t.status === 'completed').length;
+    const standardDone = Object.values(tasks).filter(
+      s => s === 'completed' || s === 'exempt' || s === 'finance' || s === 'audit'
+    ).length;
+    const customDone = customTasks.filter(
+      t => t.status === 'completed' || t.status === 'exempt' || t.status === 'finance' || t.status === 'audit'
+    ).length;
     return standardDone + customDone;
-  }, [tasks, customTasks]);
-
-  const inProgressCount = useMemo(() => {
-    const standardProg = Object.values(tasks).filter(s => s === 'in_progress').length;
-    const customProg = customTasks.filter(t => t.status === 'in_progress').length;
-    return standardProg + customProg;
-  }, [tasks, customTasks]);
-
-  const exemptCount = useMemo(() => {
-    const standardEx = Object.values(tasks).filter(s => s === 'exempt').length;
-    const customEx = customTasks.filter(t => t.status === 'exempt').length;
-    return standardEx + customEx;
   }, [tasks, customTasks]);
 
   const totalTaskCount = useMemo(() => {
     return COMPLIANCE_ITEMS.length + customTasks.length;
   }, [customTasks]);
 
-  const pendingCount = useMemo(() => {
-    return Math.max(0, totalTaskCount - completedCount - inProgressCount - exemptCount);
-  }, [totalTaskCount, completedCount, inProgressCount, exemptCount]);
+  // Donut progress counts: strictly scoped ONLY to items due in the selected month ("當月申報項目")
+  const donutStats = useMemo(() => {
+    const monthPrefix = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
+    const dueStandardItems = COMPLIANCE_ITEMS.filter(item =>
+      isItemDueInMonth(item, selectedYear, selectedMonth, meetingSchedule)
+    );
+    const dueCustomTasks = customTasks.filter(ct => ct.deadlineDate.startsWith(monthPrefix));
+
+    let completed = 0;
+    let inProgress = 0;
+    let finance = 0;
+    let audit = 0;
+    let exempt = 0;
+    let pending = 0;
+
+    const tally = (status: TaskStatus) => {
+      if (status === 'completed') completed += 1;
+      else if (status === 'in_progress') inProgress += 1;
+      else if (status === 'finance') finance += 1;
+      else if (status === 'audit') audit += 1;
+      else if (status === 'exempt') exempt += 1;
+      else pending += 1;
+    };
+
+    dueStandardItems.forEach(item => tally(tasks[item.id] || 'pending'));
+    dueCustomTasks.forEach(ct => tally(ct.status || 'pending'));
+
+    return {
+      total: dueStandardItems.length + dueCustomTasks.length,
+      completed,
+      inProgress,
+      finance,
+      audit,
+      exempt,
+      pending,
+    };
+  }, [tasks, customTasks, selectedYear, selectedMonth, meetingSchedule]);
 
   // Export full CSV with UTF-8 BOM (scoped to selectedYear & selectedMonth)
   const handleExportCSV = () => {
@@ -273,6 +319,8 @@ export default function App() {
       pending: '未開始',
       in_progress: '進行中',
       completed: '已完成',
+      finance: '財(財務部自行申報)',
+      audit: '稽(稽核部自行申報)',
       exempt: '不適用/已免除'
     };
 
@@ -478,22 +526,31 @@ export default function App() {
             periodTasks={periodTasks}
             items={COMPLIANCE_ITEMS}
             onOpenHistoryModal={() => setIsHistoryModalOpen(true)}
+            meetingSchedule={meetingSchedule}
+            onUpdateMeetingSchedule={setMeetingSchedule}
           />
         )}
 
         {/* Global Statistics & Circular Progress Ring (Shown on table and calendar views) */}
         {(currentTab === 'table' || currentTab === 'calendar') && (
           <div className="space-y-4">
-            {/* Visual Circular Progress Donut / Ring Chart */}
+            {/* Visual Circular Progress Donut / Ring Chart (Strictly scoped to current month's due items) */}
             <ComplianceProgressDonut
-              totalCount={totalTaskCount}
-              completedCount={completedCount}
-              inProgressCount={inProgressCount}
-              pendingCount={pendingCount}
-              exemptCount={exemptCount}
+              totalCount={donutStats.total}
+              completedCount={donutStats.completed}
+              inProgressCount={donutStats.inProgress}
+              pendingCount={donutStats.pending}
+              exemptCount={donutStats.exempt}
+              financeCount={donutStats.finance}
+              auditCount={donutStats.audit}
+              selectedYear={selectedYear}
+              selectedMonth={selectedMonth}
               selectedStatus={selectedStatusFilter}
               onSelectStatus={(status) => {
                 setSelectedStatusFilter(status);
+                if (status !== 'ALL') {
+                  setSelectedCategoryFilter('CURRENT_MONTH');
+                }
                 if (currentTab !== 'table') {
                   setCurrentTab('table');
                 }
@@ -507,6 +564,7 @@ export default function App() {
               selectedCategory={selectedCategoryFilter}
               selectedYear={selectedYear}
               selectedMonth={selectedMonth}
+              meetingSchedule={meetingSchedule}
               onSelectCategory={(cat) => {
                 setSelectedCategoryFilter(cat);
                 if (currentTab !== 'table') {
@@ -531,6 +589,7 @@ export default function App() {
               onSelectStatusFilter={setSelectedStatusFilter}
               selectedYear={selectedYear}
               selectedMonth={selectedMonth}
+              meetingSchedule={meetingSchedule}
             />
           )}
 
@@ -618,6 +677,7 @@ export default function App() {
         items={COMPLIANCE_ITEMS}
         selectedYear={selectedYear}
         selectedMonth={selectedMonth}
+        meetingSchedule={meetingSchedule}
         onJumpToPeriod={(year, month) => {
           setSelectedYear(year);
           setSelectedMonth(month);

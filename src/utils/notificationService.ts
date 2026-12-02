@@ -222,8 +222,16 @@ export function calculateUpcomingDeadlines(
 
     if (targetDateStr) {
       // Check status specifically for the target deadline period (so 11月 completed won't silence 12月!)
+      // Items marked completed, exempt (免), finance (財), or audit (稽) do not trigger overdue alerts
       const periodStatus = getTaskStatusForPeriod(periodTasks, item, targetYear, targetMonth);
-      if (periodStatus === 'completed' || periodStatus === 'exempt') return;
+      if (
+        periodStatus === 'completed' ||
+        periodStatus === 'exempt' ||
+        periodStatus === 'finance' ||
+        periodStatus === 'audit'
+      ) {
+        return;
+      }
 
       const deadline = new Date(targetDateStr + 'T23:59:59');
       const diffMs = deadline.getTime() - referenceDate.getTime();

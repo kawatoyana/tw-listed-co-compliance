@@ -1,26 +1,48 @@
 import { ComplianceItem, TaskStatus } from '../types/compliance';
+import {
+  MeetingSchedule,
+  DEFAULT_MEETING_SCHEDULE,
+  isItemDueInMonth,
+} from './meetingSchedule';
 
 export type PeriodTaskMap = Record<string, TaskStatus>;
 
 export const PERIOD_TASKS_STORAGE_KEY = 'twse_compliance_period_tasks';
 export const LEGACY_TASKS_STORAGE_KEY = 'twse_compliance_tasks';
+export const MIN_START_YEAR = 2026;
+
+/**
+ * Statuses that automatically carry forward to subsequent months/quarters/years:
+ * - 'exempt': 免 (免申報 / 本公司不適用)
+ * - 'finance': 財 (財務部自行申報)
+ * - 'audit': 稽 (稽核部自行申報)
+ */
+export const CARRY_OVER_STATUSES: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
+  'exempt',
+  'finance',
+  'audit',
+]);
+
+export function isCarryOverStatus(status: TaskStatus): boolean {
+  return CARRY_OVER_STATUSES.has(status);
+}
 
 /**
  * Determine the period-scoped storage key for a compliance item at a given (year, month).
- * - Monthly & Daily/Weekly items: scoped to YYYY-MM (e.g. "2026-12:REG-M-10-1")
- *   -> Automatically resets to unchecked in a new month (e.g. 12月 vs 11月) and new year,
- *      while preserving historical records for every past month!
+ * - Monthly, Daily/Weekly, and Irregular items: scoped to YYYY-MM (e.g. "2026-12:REG-M-10-1")
  * - Quarterly items: scoped to YYYY-Q# (e.g. "2026-Q4:REG-Q-FIN-Q3")
- *   -> Resets every quarter and every year, preserving quarterly history.
- * - Annual, Irregular & Pre-IPO items: scoped to YYYY (e.g. "2026:REG-Y-03-31")
- *   -> Resets every new year (明年 vs 今年), preserving annual history.
+ * - Annual & Pre-IPO items: scoped to YYYY (e.g. "2026:REG-Y-03-31")
  */
 export function getItemPeriodKey(
   item: Pick<ComplianceItem, 'id' | 'category'>,
   year: number,
   month: number
 ): string {
-  if (item.category === '定期辦理-每月' || item.category === '定期辦理-每日每週') {
+  if (
+    item.category === '定期辦理-每月' ||
+    item.category === '定期辦理-每日每週' ||
+    item.category === '不定期辦理事項'
+  ) {
     return `${year}-${String(month).padStart(2, '0')}:${item.id}`;
   }
   if (item.category === '定期辦理-每季') {
@@ -38,7 +60,11 @@ export function getPeriodLabelForItem(
   year: number,
   month: number
 ): string {
-  if (item.category === '定期辦理-每月' || item.category === '定期辦理-每日每週') {
+  if (
+    item.category === '定期辦理-每月' ||
+    item.category === '定期辦理-每日每週' ||
+    item.category === '不定期辦理事項'
+  ) {
     return `${year}年${month}月`;
   }
   if (item.category === '定期辦理-每季') {
@@ -49,7 +75,29 @@ export function getPeriodLabelForItem(
 }
 
 /**
+ * Convert a period prefix ("YYYY-MM", "YYYY-Q#", or "YYYY") into a comparable month ordinal.
+ */
+function parsePeriodPrefixOrdinal(prefix: string): number | null {
+  const ym = prefix.match(/^(\d{4})-(\d{2})$/);
+  if (ym) {
+    return parseInt(ym[1], 10) * 12 + parseInt(ym[2], 10);
+  }
+  const yq = prefix.match(/^(\d{4})-Q([1-4])$/);
+  if (yq) {
+    const qStartMonth = (parseInt(yq[2], 10) - 1) * 3 + 1;
+    return parseInt(yq[1], 10) * 12 + qStartMonth;
+  }
+  const yr = prefix.match(/^(\d{4})$/);
+  if (yr) {
+    return parseInt(yr[1], 10) * 12 + 1;
+  }
+  return null;
+}
+
+/**
  * Retrieve task status for a specific item at (year, month).
+ * Automatically carries forward 'exempt' (免), 'finance' (財), and 'audit' (稽)
+ * from earlier periods unless overridden in the target period or an intermediate period.
  */
 export function getTaskStatusForPeriod(
   periodTasks: PeriodTaskMap,
@@ -57,13 +105,52 @@ export function getTaskStatusForPeriod(
   year: number,
   month: number
 ): TaskStatus {
-  const key = getItemPeriodKey(item, year, month);
-  return periodTasks[key] || 'pending';
+  const exactKey = getItemPeriodKey(item, year, month);
+  if (exactKey in periodTasks) {
+    return periodTasks[exactKey];
+  }
+
+  const targetOrdinal = year * 12 + month;
+  const suffix = `:${item.id}`;
+  let latestOrdinal = -1;
+  let latestStatus: TaskStatus | null = null;
+
+  for (const [key, val] of Object.entries(periodTasks)) {
+    if (!key.endsWith(suffix)) continue;
+    const prefix = key.slice(0, key.length - suffix.length);
+    const ord = parsePeriodPrefixOrdinal(prefix);
+    if (ord !== null && ord <= targetOrdinal && ord > latestOrdinal) {
+      latestOrdinal = ord;
+      latestStatus = val;
+    }
+  }
+
+  if (latestStatus && isCarryOverStatus(latestStatus)) {
+    return latestStatus;
+  }
+
+  return 'pending';
+}
+
+/**
+ * Check whether an item's status at (year, month) is inherited (auto carried over from an earlier period)
+ * rather than explicitly set in this exact period.
+ */
+export function isStatusCarriedOver(
+  periodTasks: PeriodTaskMap,
+  item: Pick<ComplianceItem, 'id' | 'category'>,
+  year: number,
+  month: number
+): boolean {
+  const exactKey = getItemPeriodKey(item, year, month);
+  if (exactKey in periodTasks) return false;
+  const resolved = getTaskStatusForPeriod(periodTasks, item, year, month);
+  return isCarryOverStatus(resolved);
 }
 
 /**
  * Return an updated PeriodTaskMap with the new status for the item at (year, month).
- * Deletes key when set back to 'pending' to keep storage clean.
+ * Preserves an explicit 'pending' entry when overriding an earlier carry-over status ('exempt'/'finance'/'audit').
  */
 export function setTaskStatusForPeriod(
   periodTasks: PeriodTaskMap,
@@ -72,21 +159,26 @@ export function setTaskStatusForPeriod(
   month: number,
   status: TaskStatus
 ): PeriodTaskMap {
-  const key = getItemPeriodKey(item, year, month);
+  const exactKey = getItemPeriodKey(item, year, month);
   const next = { ...periodTasks };
+
   if (status === 'pending') {
-    delete next[key];
+    delete next[exactKey];
+    // If deleting exactKey causes an earlier carry-over status to surface, store explicit 'pending' override
+    const fallbackStatus = getTaskStatusForPeriod(next, item, year, month);
+    if (isCarryOverStatus(fallbackStatus)) {
+      next[exactKey] = 'pending';
+    }
   } else {
-    next[key] = status;
+    next[exactKey] = status;
   }
+
   return next;
 }
 
 /**
  * Load period tasks from localStorage.
- * If only legacy flat tasks exist (`twse_compliance_tasks`), migrate them cleanly
- * to the previous month (for monthly/daily items) or current year/quarter so that
- * transitioning into a new month/year starts unchecked while preserving prior records.
+ * Migrates legacy flat tasks cleanly if present.
  */
 export function loadPeriodTasks(
   items: ComplianceItem[],
@@ -100,15 +192,13 @@ export function loadPeriodTasks(
       return JSON.parse(savedPeriod) as PeriodTaskMap;
     }
 
-    // One-time migration from legacy flat task map
     const legacyRaw = localStorage.getItem(LEGACY_TASKS_STORAGE_KEY);
     if (legacyRaw) {
       const legacyMap = JSON.parse(legacyRaw) as Record<string, TaskStatus>;
       const migrated: PeriodTaskMap = {};
 
-      // Assign legacy monthly checkmarks to the previous month so the new month starts fresh
       const prevMonthDate = new Date(referenceDate.getFullYear(), referenceDate.getMonth() - 1, 1);
-      const migYear = prevMonthDate.getFullYear();
+      const migYear = Math.max(MIN_START_YEAR, prevMonthDate.getFullYear());
       const migMonth = prevMonthDate.getMonth() + 1;
 
       Object.entries(legacyMap).forEach(([itemId, status]) => {
@@ -129,8 +219,6 @@ export function loadPeriodTasks(
 
   return {};
 }
-
-export const MIN_START_YEAR = 2026;
 
 /**
  * Collect all available years starting from 2026 up to (baseYear + 1) or selectedYear,
@@ -164,6 +252,8 @@ export interface MonthlySummaryRow {
   completed: number;
   inProgress: number;
   exempt: number;
+  finance: number;
+  audit: number;
   pending: number;
   completionRate: number;
   hasAnyRecord: boolean;
@@ -174,21 +264,24 @@ export interface MonthlySummaryRow {
 }
 
 /**
- * Compute per-month compliance summary across 1..12 for a given year.
- * Focuses on items scheduled in that month (regularMonth includes month) plus any item with a recorded status in that month.
+ * Compute per-month compliance summary across 1..12 for a given year,
+ * including regular scheduled items and Board/Shareholder meeting triggered items.
  */
 export function getMonthlyComplianceSummary(
   periodTasks: PeriodTaskMap,
   items: ComplianceItem[],
-  year: number
+  year: number,
+  meetingSchedule: MeetingSchedule = DEFAULT_MEETING_SCHEDULE
 ): MonthlySummaryRow[] {
   const rows: MonthlySummaryRow[] = [];
 
   for (let m = 1; m <= 12; m++) {
-    const dueItems = items.filter(i => i.regularMonth && i.regularMonth.includes(m));
+    const dueItems = items.filter(i => isItemDueInMonth(i, year, m, meetingSchedule));
     let completed = 0;
     let inProgress = 0;
     let exempt = 0;
+    let finance = 0;
+    let audit = 0;
     let pending = 0;
     const recordedItems: { item: ComplianceItem; status: TaskStatus }[] = [];
 
@@ -203,24 +296,19 @@ export function getMonthlyComplianceSummary(
       } else if (st === 'exempt') {
         exempt++;
         recordedItems.push({ item, status: st });
+      } else if (st === 'finance') {
+        finance++;
+        recordedItems.push({ item, status: st });
+      } else if (st === 'audit') {
+        audit++;
+        recordedItems.push({ item, status: st });
       } else {
         pending++;
       }
     });
 
-    // Also include any monthly/daily item recorded in that month even if regularMonth wasn't set
-    items.forEach(item => {
-      if (dueItems.some(d => d.id === item.id)) return;
-      if (item.category === '定期辦理-每月' || item.category === '定期辦理-每日每週') {
-        const st = getTaskStatusForPeriod(periodTasks, item, year, m);
-        if (st !== 'pending') {
-          recordedItems.push({ item, status: st });
-        }
-      }
-    });
-
     const dueTotal = dueItems.length;
-    const effectiveDone = completed + exempt;
+    const effectiveDone = completed + exempt + finance + audit;
     const completionRate = dueTotal > 0 ? Math.round((effectiveDone / dueTotal) * 100) : 0;
 
     rows.push({
@@ -229,6 +317,8 @@ export function getMonthlyComplianceSummary(
       completed,
       inProgress,
       exempt,
+      finance,
+      audit,
       pending,
       completionRate,
       hasAnyRecord: recordedItems.length > 0,

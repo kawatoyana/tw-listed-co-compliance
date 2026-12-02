@@ -1,6 +1,11 @@
 import React from 'react';
 import { Calendar, Clock, AlertTriangle, FileText, CheckCircle2, Sparkles } from 'lucide-react';
 import { ComplianceItem } from '../types/compliance';
+import {
+  MeetingSchedule,
+  DEFAULT_MEETING_SCHEDULE,
+  isItemDueInMonth,
+} from '../utils/meetingSchedule';
 
 interface StatsBarProps {
   items: ComplianceItem[];
@@ -8,6 +13,7 @@ interface StatsBarProps {
   onSelectCategory: (cat: string) => void;
   selectedYear?: number;
   selectedMonth?: number;
+  meetingSchedule?: MeetingSchedule;
 }
 
 export const StatsBar: React.FC<StatsBarProps> = ({
@@ -16,6 +22,7 @@ export const StatsBar: React.FC<StatsBarProps> = ({
   onSelectCategory,
   selectedYear,
   selectedMonth,
+  meetingSchedule = DEFAULT_MEETING_SCHEDULE,
 }) => {
   const now = new Date();
   const realYear = now.getFullYear();
@@ -26,8 +33,10 @@ export const StatsBar: React.FC<StatsBarProps> = ({
 
   const totalCount = items.length;
   
-  // Selected month items count
-  const currentMonthCount = items.filter(i => i.regularMonth && i.regularMonth.includes(activeMonth)).length;
+  // Selected month items count (including Board / Shareholder meeting linked items)
+  const currentMonthCount = items.filter(i =>
+    isItemDueInMonth(i, activeYear, activeMonth, meetingSchedule)
+  ).length;
   const monthlyCount = items.filter(i => i.category === '定期辦理-每月').length;
   const quarterlyCount = items.filter(i => i.category === '定期辦理-每季').length;
   const annualCount = items.filter(i => i.category === '定期辦理-每年').length;

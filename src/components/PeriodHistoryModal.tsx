@@ -6,6 +6,7 @@ import {
   getAvailableYears,
   getMonthlyComplianceSummary,
 } from '../utils/periodTasks';
+import { MeetingSchedule, DEFAULT_MEETING_SCHEDULE } from '../utils/meetingSchedule';
 
 interface PeriodHistoryModalProps {
   isOpen: boolean;
@@ -16,6 +17,7 @@ interface PeriodHistoryModalProps {
   selectedMonth: number;
   onJumpToPeriod: (year: number, month: number) => void;
   onSelectItem: (item: ComplianceItem) => void;
+  meetingSchedule?: MeetingSchedule;
 }
 
 export const PeriodHistoryModal: React.FC<PeriodHistoryModalProps> = ({
@@ -27,6 +29,7 @@ export const PeriodHistoryModal: React.FC<PeriodHistoryModalProps> = ({
   selectedMonth,
   onJumpToPeriod,
   onSelectItem,
+  meetingSchedule = DEFAULT_MEETING_SCHEDULE,
 }) => {
   const [inspectYear, setInspectYear] = useState<number>(selectedYear);
 
@@ -47,14 +50,14 @@ export const PeriodHistoryModal: React.FC<PeriodHistoryModalProps> = ({
   );
 
   const monthlySummaries = useMemo(
-    () => getMonthlyComplianceSummary(periodTasks, items, inspectYear),
-    [periodTasks, items, inspectYear]
+    () => getMonthlyComplianceSummary(periodTasks, items, inspectYear, meetingSchedule),
+    [periodTasks, items, inspectYear, meetingSchedule]
   );
 
   if (!isOpen) return null;
 
   const totalYearRecorded = monthlySummaries.reduce(
-    (sum, row) => sum + row.completed + row.exempt + row.inProgress,
+    (sum, row) => sum + row.completed + row.exempt + row.finance + row.audit + row.inProgress,
     0
   );
 
@@ -65,15 +68,19 @@ export const PeriodHistoryModal: React.FC<PeriodHistoryModalProps> = ({
       '當月應辦總數',
       '已完成數',
       '進行中數',
-      '免申報數',
+      '財務部(財)',
+      '稽核部(稽)',
+      '免申報(免)',
       '未開始數',
       '完成率(%)',
-      '已辦理/異動明細',
+      '已辦理/分工明細',
     ];
 
     const statusLabel: Record<TaskStatus, string> = {
       completed: '已完成',
       in_progress: '進行中',
+      finance: '財(財務部)',
+      audit: '稽(稽核部)',
       exempt: '免申報',
       pending: '未開始',
     };
@@ -88,6 +95,8 @@ export const PeriodHistoryModal: React.FC<PeriodHistoryModalProps> = ({
         `"${row.dueTotal}"`,
         `"${row.completed}"`,
         `"${row.inProgress}"`,
+        `"${row.finance}"`,
+        `"${row.audit}"`,
         `"${row.exempt}"`,
         `"${row.pending}"`,
         `"${row.completionRate}%"`,
@@ -227,11 +236,13 @@ export const PeriodHistoryModal: React.FC<PeriodHistoryModalProps> = ({
                   </div>
 
                   {/* Counters */}
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 mb-2.5">
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 mb-2.5 flex-wrap gap-1">
                     <span>應辦 {row.dueTotal} 項</span>
-                    <div className="flex items-center gap-2 font-mono">
+                    <div className="flex items-center gap-1.5 font-mono">
                       <span className="text-emerald-700 font-semibold">完 {row.completed}</span>
                       <span className="text-blue-600 font-semibold">進 {row.inProgress}</span>
+                      {row.finance > 0 && <span className="text-indigo-600 font-semibold">財 {row.finance}</span>}
+                      {row.audit > 0 && <span className="text-amber-600 font-semibold">稽 {row.audit}</span>}
                       {row.exempt > 0 && <span className="text-purple-600">免 {row.exempt}</span>}
                     </div>
                   </div>
@@ -250,6 +261,14 @@ export const PeriodHistoryModal: React.FC<PeriodHistoryModalProps> = ({
                             <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
                           ) : status === 'in_progress' ? (
                             <Clock className="w-3 h-3 text-blue-500 shrink-0" />
+                          ) : status === 'finance' ? (
+                            <span className="text-[9px] px-1 bg-indigo-50 text-indigo-700 rounded font-bold shrink-0">
+                              財
+                            </span>
+                          ) : status === 'audit' ? (
+                            <span className="text-[9px] px-1 bg-amber-50 text-amber-700 rounded font-bold shrink-0">
+                              稽
+                            </span>
                           ) : (
                             <span className="text-[9px] px-1 bg-purple-50 text-purple-600 rounded shrink-0">
                               免
