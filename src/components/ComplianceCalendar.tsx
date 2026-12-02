@@ -1,17 +1,38 @@
 import React, { useState } from 'react';
 import { Calendar as CalendarIcon, Clock, AlertCircle, ChevronRight, CheckCircle2 } from 'lucide-react';
-import { ComplianceItem } from '../types/compliance';
+import { ComplianceItem, TaskStatus } from '../types/compliance';
 
 interface ComplianceCalendarProps {
   items: ComplianceItem[];
   onSelectItem: (item: ComplianceItem) => void;
+  selectedYear?: number;
+  selectedMonth?: number;
+  onChangePeriod?: (year: number, month: number) => void;
+  tasks?: Record<string, TaskStatus>;
 }
 
-export const ComplianceCalendar: React.FC<ComplianceCalendarProps> = ({ items, onSelectItem }) => {
-  const [selectedMonth, setSelectedMonth] = useState<number>(() => {
-    const currentM = new Date().getMonth() + 1;
-    return currentM;
-  });
+export const ComplianceCalendar: React.FC<ComplianceCalendarProps> = ({
+  items,
+  onSelectItem,
+  selectedYear: propYear,
+  selectedMonth: propMonth,
+  onChangePeriod,
+  tasks = {},
+}) => {
+  const now = new Date();
+  const realYear = now.getFullYear();
+  const realMonth = now.getMonth() + 1;
+  const activeYear = propYear ?? realYear;
+
+  const [localMonth, setLocalMonth] = useState<number>(realMonth);
+  const selectedMonth = propMonth ?? localMonth;
+
+  const handleSelectMonth = (m: number) => {
+    setLocalMonth(m);
+    if (onChangePeriod) {
+      onChangePeriod(activeYear, m);
+    }
+  };
 
   const [activeDayFilter, setActiveDayFilter] = useState<number | string | 'ALL'>('ALL');
 
@@ -60,7 +81,7 @@ export const ComplianceCalendar: React.FC<ComplianceCalendarProps> = ({ items, o
             </h3>
           </div>
           <span className="text-xs text-slate-500 font-mono">
-            目前檢視：民國 115 年 (2026) {selectedMonth} 月份
+            目前檢視：民國 {activeYear - 1911} 年 ({activeYear}) {selectedMonth} 月份
           </span>
         </div>
 
@@ -68,13 +89,13 @@ export const ComplianceCalendar: React.FC<ComplianceCalendarProps> = ({ items, o
         <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
           {months.map(m => {
             const isSelected = selectedMonth === m;
-            const isCurrentMonth = new Date().getMonth() + 1 === m;
+            const isCurrentMonth = activeYear === realYear && realMonth === m;
             const isQuarterMonth = [3, 5, 8, 11].includes(m);
             return (
               <button
                 key={m}
                 onClick={() => {
-                  setSelectedMonth(m);
+                  handleSelectMonth(m);
                   setActiveDayFilter('ALL');
                 }}
                 className={`py-2 px-1 text-center rounded-lg text-xs font-semibold transition-all relative ${
@@ -146,16 +167,17 @@ export const ComplianceCalendar: React.FC<ComplianceCalendarProps> = ({ items, o
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {displayedItems.map((item) => {
           const isHighRisk = item.keyRiskLevel === 'high';
+          const status = tasks[item.id] || 'pending';
           return (
             <div
               key={item.id}
               onClick={() => onSelectItem(item)}
-              className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-600 transition-all cursor-pointer shadow-xs flex flex-col justify-between group"
+              className="bg-white p-4 rounded-xl border border-slate-200 hover:border-blue-400 transition-all cursor-pointer shadow-xs flex flex-col justify-between group"
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="px-2 py-0.5 text-[11px] font-mono font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 rounded border border-blue-200 dark:border-blue-800">
+                    <span className="px-2 py-0.5 text-[11px] font-mono font-bold bg-blue-50 text-blue-700 rounded border border-blue-200">
                       {item.timing}
                     </span>
                     <span className="text-xs text-slate-400">
@@ -163,12 +185,26 @@ export const ComplianceCalendar: React.FC<ComplianceCalendarProps> = ({ items, o
                     </span>
                   </div>
 
-                  {isHighRisk && (
-                    <span className="flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400 font-bold bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded border border-rose-200 dark:border-rose-900">
-                      <AlertCircle className="w-3 h-3" />
-                      違規重罰點
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {status === 'completed' && (
+                      <span className="flex items-center gap-1 text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                        <CheckCircle2 className="w-3 h-3" />
+                        已完成
+                      </span>
+                    )}
+                    {status === 'in_progress' && (
+                      <span className="flex items-center gap-1 text-[10px] text-blue-700 font-bold bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">
+                        <Clock className="w-3 h-3" />
+                        進行中
+                      </span>
+                    )}
+                    {isHighRisk && (
+                      <span className="flex items-center gap-1 text-[11px] text-rose-600 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+                        <AlertCircle className="w-3 h-3" />
+                        違規重罰點
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <h4 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors mb-1.5">

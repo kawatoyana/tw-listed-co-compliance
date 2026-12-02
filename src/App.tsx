@@ -9,14 +9,30 @@ import { LegalRisksGuide } from './components/LegalRisksGuide';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { ReminderSettingsModal } from './components/ReminderSettingsModal';
 import { ComplianceProgressDonut } from './components/ComplianceProgressDonut';
+import { PeriodSelectorBar } from './components/PeriodSelectorBar';
+import { PeriodHistoryModal } from './components/PeriodHistoryModal';
 import { COMPLIANCE_ITEMS } from './data/complianceItems';
 import { ComplianceItem, TaskStatus } from './types/compliance';
 import { ReminderSetting, DEFAULT_REMINDER_SETTINGS } from './types/reminder';
 import { calculateUpcomingDeadlines } from './utils/notificationService';
+import {
+  PeriodTaskMap,
+  PERIOD_TASKS_STORAGE_KEY,
+  loadPeriodTasks,
+  getTaskStatusForPeriod,
+  setTaskStatusForPeriod,
+} from './utils/periodTasks';
 import { Download, FileText, ExternalLink, ShieldCheck, CheckCircle2, BellRing, ArrowRight, Calendar, Sparkles, AlertTriangle } from 'lucide-react';
 
 export default function App() {
-  const currentMonth = new Date().getMonth() + 1;
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth() + 1;
+
+  // Selected tracking period (defaults to real current year & month)
+  const [selectedYear, setSelectedYear] = useState<number>(currentYear);
+  const [selectedMonth, setSelectedMonth] = useState<number>(currentMonth);
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
 
   // Navigation tab
   const [currentTab, setCurrentTab] = useState<'table' | 'calendar' | 'calculator' | 'checklist' | 'guide'>('table');
@@ -43,18 +59,10 @@ export default function App() {
     }
   }, []);
 
-  // Track standard tasks { [itemId]: status }
-  const [tasks, setTasks] = useState<Record<string, TaskStatus>>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('twse_compliance_tasks');
-        if (saved) return JSON.parse(saved);
-      } catch (e) {
-        console.error('Failed to parse saved tasks', e);
-      }
-    }
-    return {};
-  });
+  // Track period-scoped tasks { ["2026-12:REG-M-10-1" | "2026-Q4:..." | "2026:..."]: status }
+  const [periodTasks, setPeriodTasks] = useState<PeriodTaskMap>(() =>
+    loadPeriodTasks(COMPLIANCE_ITEMS)
+  );
 
   // Custom tasks (e.g., from AGM/Buyback deadline calculator)
   const [customTasks, setCustomTasks] = useState<CustomTask[]>(() => {
@@ -92,10 +100,19 @@ export default function App() {
     }, 3200);
   };
 
-  // Persist standard tasks
+  // Persist period-scoped tasks
   useEffect(() => {
-    localStorage.setItem('twse_compliance_tasks', JSON.stringify(tasks));
-  }, [tasks]);
+    localStorage.setItem(PERIOD_TASKS_STORAGE_KEY, JSON.stringify(periodTasks));
+  }, [periodTasks]);
+
+  // Resolved flat task map for the currently selected (selectedYear, selectedMonth)
+  const tasks = useMemo<Record<string, TaskStatus>>(() => {
+    const resolved: Record<string, TaskStatus> = {};
+    COMPLIANCE_ITEMS.forEach(item => {
+      resolved[item.id] = getTaskStatusForPeriod(periodTasks, item, selectedYear, selectedMonth);
+    });
+    return resolved;
+  }, [periodTasks, selectedYear, selectedMonth]);
 
   // Persist custom tasks
   useEffect(() => {
@@ -107,10 +124,10 @@ export default function App() {
     localStorage.setItem('twse_compliance_reminder_settings', JSON.stringify(reminderSettings));
   }, [reminderSettings]);
 
-  // Calculate upcoming statutory deadlines based on active reminder settings
+  // Calculate upcoming statutory deadlines based on active reminder settings & period-aware statuses
   const upcomingAlerts = useMemo(() => {
-    return calculateUpcomingDeadlines(COMPLIANCE_ITEMS, customTasks, tasks, reminderSettings);
-  }, [customTasks, tasks, reminderSettings]);
+    return calculateUpcomingDeadlines(COMPLIANCE_ITEMS, customTasks, periodTasks, reminderSettings);
+  }, [customTasks, periodTasks, reminderSettings]);
 
   // Toggle to show all alerts vs only urgent ones
   const [showAllAlerts, setShowAllAlerts] = useState(false);
@@ -148,12 +165,13 @@ export default function App() {
     return sortedAlertsToRender.filter(a => a.keyRiskLevel === 'high').length;
   }, [sortedAlertsToRender]);
 
-  // Update standard task status
+  // Update standard task status for the currently selected period (year, month)
   const handleUpdateStatus = (itemId: string, status: TaskStatus) => {
-    setTasks(prev => ({
-      ...prev,
-      [itemId]: status,
-    }));
+    const item = COMPLIANCE_ITEMS.find(i => i.id === itemId);
+    if (!item) return;
+    setPeriodTasks(prev =>
+      setTaskStatusForPeriod(prev, item, selectedYear, selectedMonth, status)
+    );
   };
 
   // Update custom task status
@@ -192,11 +210,18 @@ export default function App() {
     setReminderSettings(newSettings);
   };
 
-  // Switch to current month filing items filter
+  // Switch to real current month filing items filter
   const handleSelectCurrentMonth = () => {
+    setSelectedYear(currentYear);
+    setSelectedMonth(currentMonth);
     setSelectedCategoryFilter('CURRENT_MONTH');
     setCurrentTab('table');
-    showToast(`已切換為「當月申報項目 (${currentMonth}月)」清單`);
+    showToast(`已切換為「當月申報項目 (${currentYear}年${currentMonth}月)」清單`);
+  };
+
+  const handleChangePeriod = (year: number, month: number) => {
+    setSelectedYear(year);
+    setSelectedMonth(month);
   };
 
   // Completed & Status counts for header badge and progress donut chart
@@ -226,9 +251,10 @@ export default function App() {
     return Math.max(0, totalTaskCount - completedCount - inProgressCount - exemptCount);
   }, [totalTaskCount, completedCount, inProgressCount, exemptCount]);
 
-  // Export full CSV with UTF-8 BOM
+  // Export full CSV with UTF-8 BOM (scoped to selectedYear & selectedMonth)
   const handleExportCSV = () => {
     const headers = [
+      '申報歸屬期別',
       '項次代碼',
       '申報類別',
       '適用發行人',
@@ -250,9 +276,12 @@ export default function App() {
       exempt: '不適用/已免除'
     };
 
+    const periodLabel = `${selectedYear}年${selectedMonth}月`;
+
     const rows = COMPLIANCE_ITEMS.map((item) => {
       const curStatus = tasks[item.id] || 'pending';
       return [
+        `"${periodLabel}"`,
         `"${item.id}"`,
         `"${item.category}"`,
         `"${item.issuerType}"`,
@@ -271,6 +300,7 @@ export default function App() {
     // Also include custom tasks if any
     customTasks.forEach((cTask, idx) => {
       rows.push([
+        `"${periodLabel}"`,
         `"CUSTOM_${idx + 1}"`,
         `"重大事件專案"`,
         `"全體適用"`,
@@ -291,8 +321,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    const todayStr = new Date().toISOString().split('T')[0];
-    link.setAttribute('download', `上市有價證券發行人應辦業務事項總覽_${todayStr}.csv`);
+    link.setAttribute('download', `上市有價證券發行人應辦業務事項總覽_${selectedYear}-${String(selectedMonth).padStart(2, '0')}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -440,6 +469,18 @@ export default function App() {
           </div>
         )}
 
+        {/* Period Selector Bar (Shown on table, calendar, and checklist views for month/year history & isolation) */}
+        {(currentTab === 'table' || currentTab === 'calendar' || currentTab === 'checklist') && (
+          <PeriodSelectorBar
+            selectedYear={selectedYear}
+            selectedMonth={selectedMonth}
+            onChangePeriod={handleChangePeriod}
+            periodTasks={periodTasks}
+            items={COMPLIANCE_ITEMS}
+            onOpenHistoryModal={() => setIsHistoryModalOpen(true)}
+          />
+        )}
+
         {/* Global Statistics & Circular Progress Ring (Shown on table and calendar views) */}
         {(currentTab === 'table' || currentTab === 'calendar') && (
           <div className="space-y-4">
@@ -464,6 +505,8 @@ export default function App() {
             <StatsBar
               items={COMPLIANCE_ITEMS}
               selectedCategory={selectedCategoryFilter}
+              selectedYear={selectedYear}
+              selectedMonth={selectedMonth}
               onSelectCategory={(cat) => {
                 setSelectedCategoryFilter(cat);
                 if (currentTab !== 'table') {
@@ -486,6 +529,8 @@ export default function App() {
               onSelectCategoryFilter={setSelectedCategoryFilter}
               selectedStatusFilter={selectedStatusFilter}
               onSelectStatusFilter={setSelectedStatusFilter}
+              selectedYear={selectedYear}
+              selectedMonth={selectedMonth}
             />
           )}
 
@@ -493,6 +538,10 @@ export default function App() {
             <ComplianceCalendar
               items={COMPLIANCE_ITEMS}
               onSelectItem={setSelectedItem}
+              selectedYear={selectedYear}
+              selectedMonth={selectedMonth}
+              onChangePeriod={handleChangePeriod}
+              tasks={tasks}
             />
           )}
 
@@ -511,6 +560,8 @@ export default function App() {
               onUpdateCustomStatus={handleUpdateCustomStatus}
               onDeleteCustomTask={handleDeleteCustomTask}
               onSelectItem={setSelectedItem}
+              selectedYear={selectedYear}
+              selectedMonth={selectedMonth}
             />
           )}
 
@@ -555,6 +606,26 @@ export default function App() {
         onClose={() => setSelectedItem(null)}
         taskStatus={selectedItem ? tasks[selectedItem.id] : undefined}
         onUpdateStatus={handleUpdateStatus}
+        selectedYear={selectedYear}
+        selectedMonth={selectedMonth}
+      />
+
+      {/* Multi-year / Multi-month Historical Compliance Records Modal */}
+      <PeriodHistoryModal
+        isOpen={isHistoryModalOpen}
+        onClose={() => setIsHistoryModalOpen(false)}
+        periodTasks={periodTasks}
+        items={COMPLIANCE_ITEMS}
+        selectedYear={selectedYear}
+        selectedMonth={selectedMonth}
+        onJumpToPeriod={(year, month) => {
+          setSelectedYear(year);
+          setSelectedMonth(month);
+          showToast(`已切換至 ${year}年${month}月 申報紀錄`);
+        }}
+        onSelectItem={(item) => {
+          setSelectedItem(item);
+        }}
       />
 
       {/* Push Notification & Reminder Settings Modal (Opened ONLY from the top Navbar button) */}

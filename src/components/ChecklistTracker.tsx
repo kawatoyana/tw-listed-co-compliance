@@ -21,6 +21,8 @@ interface ChecklistTrackerProps {
   onUpdateCustomStatus: (taskId: string, status: TaskStatus) => void;
   onDeleteCustomTask: (taskId: string) => void;
   onSelectItem: (item: ComplianceItem) => void;
+  selectedYear?: number;
+  selectedMonth?: number;
 }
 
 export const ChecklistTracker: React.FC<ChecklistTrackerProps> = ({
@@ -31,7 +33,13 @@ export const ChecklistTracker: React.FC<ChecklistTrackerProps> = ({
   onUpdateCustomStatus,
   onDeleteCustomTask,
   onSelectItem,
+  selectedYear,
+  selectedMonth,
 }) => {
+  const now = new Date();
+  const activeYear = selectedYear ?? now.getFullYear();
+  const activeMonth = selectedMonth ?? now.getMonth() + 1;
+
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
 
   // Tracked regular items
@@ -73,8 +81,9 @@ export const ChecklistTracker: React.FC<ChecklistTrackerProps> = ({
   });
 
   const handleExportCSV = () => {
-    const headers = ['項目編號', '類別', '申報時程', '事項名稱', '狀態', '觀測站路徑', '法令依據'];
+    const headers = ['申報歸屬期別', '項目編號', '類別', '申報時程', '事項名稱', '狀態', '觀測站路徑', '法令依據'];
     const rows = allTracked.map(t => [
+      `"${activeYear}年${activeMonth}月"`,
       `"${t.id}"`,
       `"${t.category}"`,
       `"${t.timing}"`,
@@ -89,7 +98,7 @@ export const ChecklistTracker: React.FC<ChecklistTrackerProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `上市發行人申報待辦清單_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `上市發行人申報待辦清單_${activeYear}-${String(activeMonth).padStart(2, '0')}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -98,26 +107,29 @@ export const ChecklistTracker: React.FC<ChecklistTrackerProps> = ({
   return (
     <div className="space-y-6">
       {/* Progress & Summary Bar */}
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
           <div>
-            <div className="flex items-center gap-2">
-              <CheckSquare className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            <div className="flex items-center gap-2 flex-wrap">
+              <CheckSquare className="w-5 h-5 text-blue-600" />
+              <h2 className="text-base font-bold text-slate-900">
                 公司申報業務落實與進度追蹤
               </h2>
+              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                {activeYear}年{activeMonth}月
+              </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              實時掌握全公司各業務主管之定期申報與重大事件申報辦理狀態
+            <p className="text-xs text-slate-500 mt-1">
+              實時掌握 {activeYear}年{activeMonth}月 各業務主管之定期申報與重大事件申報辦理狀態（依月／季／年獨立留存紀錄）
             </p>
           </div>
 
           <button
             onClick={handleExportCSV}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
             <FileDown className="w-4 h-4 text-slate-500" />
-            匯出稽核追蹤 CSV
+            匯出 {activeYear}年{activeMonth}月 稽核 CSV
           </button>
         </div>
 

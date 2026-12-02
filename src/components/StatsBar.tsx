@@ -6,14 +6,28 @@ interface StatsBarProps {
   items: ComplianceItem[];
   selectedCategory: string;
   onSelectCategory: (cat: string) => void;
+  selectedYear?: number;
+  selectedMonth?: number;
 }
 
-export const StatsBar: React.FC<StatsBarProps> = ({ items, selectedCategory, onSelectCategory }) => {
-  const currentMonth = new Date().getMonth() + 1;
+export const StatsBar: React.FC<StatsBarProps> = ({
+  items,
+  selectedCategory,
+  onSelectCategory,
+  selectedYear,
+  selectedMonth,
+}) => {
+  const now = new Date();
+  const realYear = now.getFullYear();
+  const realMonth = now.getMonth() + 1;
+  const activeYear = selectedYear ?? realYear;
+  const activeMonth = selectedMonth ?? realMonth;
+  const isRealCurrent = activeYear === realYear && activeMonth === realMonth;
+
   const totalCount = items.length;
   
-  // Current month items count
-  const currentMonthCount = items.filter(i => i.regularMonth && i.regularMonth.includes(currentMonth)).length;
+  // Selected month items count
+  const currentMonthCount = items.filter(i => i.regularMonth && i.regularMonth.includes(activeMonth)).length;
   const monthlyCount = items.filter(i => i.category === '定期辦理-每月').length;
   const quarterlyCount = items.filter(i => i.category === '定期辦理-每季').length;
   const annualCount = items.filter(i => i.category === '定期辦理-每年').length;
@@ -23,9 +37,9 @@ export const StatsBar: React.FC<StatsBarProps> = ({ items, selectedCategory, onS
   const statCards = [
     {
       id: 'CURRENT_MONTH',
-      label: `當月申報項目 (${currentMonth}月)`,
+      label: isRealCurrent ? `當月申報項目 (${activeMonth}月)` : `${activeYear}年${activeMonth}月項目`,
       count: currentMonthCount,
-      sub: `${currentMonth}月份法定截止日程`,
+      sub: `${activeYear}年${activeMonth}月份法定截止日程`,
       icon: Sparkles,
       borderStyle: 'border-blue-300 bg-blue-50/40',
       activeStyle: 'ring-2 ring-blue-600 bg-blue-100/70 border-blue-400',

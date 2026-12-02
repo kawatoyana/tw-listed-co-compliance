@@ -1,6 +1,23 @@
-import React, { useState, useMemo } from 'react';
-import { Search, Filter, AlertTriangle, ExternalLink, CheckCircle, Clock, Check, Eye, X, Sparkles, RotateCcw } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Search, Filter, AlertTriangle, ExternalLink, CheckCircle, Clock, Check, Eye, X, Sparkles, RotateCcw, Plus, BookmarkPlus } from 'lucide-react';
 import { ComplianceItem, ComplianceCategory, IssuerCategory, BusinessTopic, TaskStatus } from '../types/compliance';
+
+const QUICK_SEARCH_STORAGE_KEY = 'twse_compliance_quick_search_tags';
+
+const DEFAULT_QUICK_SEARCH_TAGS = [
+  '董事會',
+  '董監事',
+  '營業收入',
+  '財務報告',
+  '股東常會',
+  '重大訊息',
+  '內部人股權轉讓',
+  '庫藏股買回',
+  '取得或處分資產',
+  '永續報告書',
+  '內部控制聲明',
+  '證交法第178條',
+];
 
 interface ComplianceTableProps {
   items: ComplianceItem[];
@@ -11,6 +28,8 @@ interface ComplianceTableProps {
   onSelectCategoryFilter?: (cat: string) => void;
   selectedStatusFilter?: string;
   onSelectStatusFilter?: (status: string) => void;
+  selectedYear?: number;
+  selectedMonth?: number;
 }
 
 export const ComplianceTable: React.FC<ComplianceTableProps> = ({
@@ -22,11 +41,72 @@ export const ComplianceTable: React.FC<ComplianceTableProps> = ({
   onSelectCategoryFilter,
   selectedStatusFilter = 'ALL',
   onSelectStatusFilter,
+  selectedYear,
+  selectedMonth,
 }) => {
+  const now = new Date();
+  const activeYear = selectedYear ?? now.getFullYear();
+  const activeMonth = selectedMonth ?? now.getMonth() + 1;
+
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIssuer, setSelectedIssuer] = useState<string>('ALL');
   const [selectedTopic, setSelectedTopic] = useState<string>('ALL');
   const [onlyHighRisk, setOnlyHighRisk] = useState<boolean>(false);
+
+  // Customizable Quick Search Tags (persisted in localStorage)
+  const [quickSearchTags, setQuickSearchTags] = useState<string[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(QUICK_SEARCH_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {
+        console.error('Failed to parse quick search tags', e);
+      }
+    }
+    return DEFAULT_QUICK_SEARCH_TAGS;
+  });
+  const [isAddingTag, setIsAddingTag] = useState(false);
+  const [newTagInput, setNewTagInput] = useState('');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(QUICK_SEARCH_STORAGE_KEY, JSON.stringify(quickSearchTags));
+    } catch (e) {
+      console.error('Failed to save quick search tags', e);
+    }
+  }, [quickSearchTags]);
+
+  const handleAddTag = (rawTag: string) => {
+    const trimmed = rawTag.trim();
+    if (!trimmed) return;
+    if (quickSearchTags.includes(trimmed)) {
+      setSearchTerm(trimmed);
+      setNewTagInput('');
+      setIsAddingTag(false);
+      return;
+    }
+    setQuickSearchTags(prev => [...prev, trimmed]);
+    setNewTagInput('');
+    setIsAddingTag(false);
+  };
+
+  const handleRemoveTag = (tagToRemove: string) => {
+    setQuickSearchTags(prev => prev.filter(t => t !== tagToRemove));
+    if (searchTerm === tagToRemove) {
+      setSearchTerm('');
+    }
+  };
+
+  const handleResetDefaultTags = () => {
+    setQuickSearchTags(DEFAULT_QUICK_SEARCH_TAGS);
+  };
+
+  const isTagsModified =
+    quickSearchTags.length !== DEFAULT_QUICK_SEARCH_TAGS.length ||
+    quickSearchTags.some((t, idx) => DEFAULT_QUICK_SEARCH_TAGS[idx] !== t);
 
   // Extract unique issuers and topics
   const issuerTypes: IssuerCategory[] = useMemo(() => {
@@ -40,22 +120,6 @@ export const ComplianceTable: React.FC<ComplianceTableProps> = ({
     items.forEach(i => i.topics.forEach(t => set.add(t)));
     return Array.from(set);
   }, [items]);
-
-  // Quick search recommendation tags
-  const quickSearchTags = [
-    '董事會',
-    '董監事',
-    '營業收入',
-    '財務報告',
-    '股東常會',
-    '重大訊息',
-    '內部人股權轉讓',
-    '庫藏股買回',
-    '取得或處分資產',
-    '永續報告書',
-    '內部控制聲明',
-    '證交法第178條',
-  ];
 
   // Tokenized multi-keyword query logic
   const searchTokens = useMemo(() => {
@@ -71,9 +135,8 @@ export const ComplianceTable: React.FC<ComplianceTableProps> = ({
     return items.filter(item => {
       // 1. Category filter synchronization
       if (selectedCategoryFilter === 'CURRENT_MONTH') {
-        const currentM = new Date().getMonth() + 1;
-        const inCurrentMonth = item.regularMonth && item.regularMonth.includes(currentM);
-        if (!inCurrentMonth) return false;
+        const inSelectedMonth = item.regularMonth && item.regularMonth.includes(activeMonth);
+        if (!inSelectedMonth) return false;
       } else if (selectedCategoryFilter === 'HIGH_RISK') {
         if (item.keyRiskLevel !== 'high') return false;
       } else if (selectedCategoryFilter !== 'ALL' && item.category !== selectedCategoryFilter) {
@@ -124,7 +187,7 @@ export const ComplianceTable: React.FC<ComplianceTableProps> = ({
 
       return true;
     });
-  }, [items, selectedCategoryFilter, selectedStatusFilter, selectedIssuer, selectedTopic, onlyHighRisk, searchTokens, tasks]);
+  }, [items, selectedCategoryFilter, selectedStatusFilter, selectedIssuer, selectedTopic, onlyHighRisk, searchTokens, tasks, activeMonth]);
 
   // Highlight matching text helper
   const highlightMatches = (text: string) => {
@@ -279,47 +342,150 @@ export const ComplianceTable: React.FC<ComplianceTableProps> = ({
           </div>
         </div>
 
-        {/* Quick Search Chips */}
+        {/* Customizable Quick Search Chips */}
         <div className="flex items-center gap-1.5 flex-wrap text-[11px] pt-0.5">
-          <span className="text-slate-400 dark:text-slate-500 flex items-center gap-1 mr-1">
+          <span className="text-slate-500 flex items-center gap-1 mr-0.5 font-medium">
             <Sparkles className="w-3 h-3 text-amber-500" /> 熱門檢索：
           </span>
-          {quickSearchTags.map(tag => (
+
+          {quickSearchTags.map(tag => {
+            const isActive = searchTerm === tag;
+            return (
+              <div
+                key={tag}
+                className={`inline-flex items-center rounded-md border transition-colors ${
+                  isActive
+                    ? 'bg-blue-600 text-white border-blue-600 font-medium shadow-xs'
+                    : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 border-slate-200/80'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm(isActive ? '' : tag)}
+                  className="pl-2 pr-1 py-0.5 text-left"
+                  title={isActive ? '點擊取消檢索' : `檢索「${tag}」`}
+                >
+                  {tag}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleRemoveTag(tag);
+                  }}
+                  aria-label={`移除熱門檢索 ${tag}`}
+                  title={`移除「${tag}」`}
+                  className={`pr-1.5 pl-0.5 py-0.5 rounded-r-md transition-colors ${
+                    isActive
+                      ? 'text-blue-200 hover:text-white'
+                      : 'text-slate-400 hover:text-rose-600'
+                  }`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            );
+          })}
+
+          {/* Save current search term as quick tag shortcut */}
+          {searchTerm.trim() !== '' && !quickSearchTags.includes(searchTerm.trim()) && (
             <button
-              key={tag}
               type="button"
-              onClick={() => setSearchTerm(tag)}
-              className={`px-2 py-0.5 rounded-md transition-colors ${
-                searchTerm === tag
-                  ? 'bg-blue-600 text-white font-medium shadow-xs'
-                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400'
-              }`}
+              onClick={() => handleAddTag(searchTerm)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-semibold transition-colors"
+              title="將目前搜尋字詞加入熱門檢索"
             >
-              {tag}
+              <BookmarkPlus className="w-3 h-3 text-amber-600" />
+              加入「{searchTerm.trim()}」
             </button>
-          ))}
+          )}
+
+          {/* Inline Add Tag Control */}
+          {isAddingTag ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleAddTag(newTagInput);
+              }}
+              className="inline-flex items-center gap-1 bg-white border border-blue-400 rounded-md px-1.5 py-0.5 shadow-2xs"
+            >
+              <input
+                type="text"
+                autoFocus
+                value={newTagInput}
+                onChange={(e) => setNewTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setIsAddingTag(false);
+                    setNewTagInput('');
+                  }
+                }}
+                placeholder="輸入關鍵字..."
+                className="w-24 sm:w-28 text-[11px] text-slate-800 placeholder-slate-400 focus:outline-none bg-transparent"
+              />
+              <button
+                type="submit"
+                className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-600 text-white hover:bg-blue-700"
+              >
+                新增
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddingTag(false);
+                  setNewTagInput('');
+                }}
+                className="text-slate-400 hover:text-slate-600"
+                title="取消"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsAddingTag(true)}
+              className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md border border-dashed border-slate-300 hover:border-blue-400 text-slate-500 hover:text-blue-600 hover:bg-blue-50/50 transition-colors font-medium"
+              title="新增自訂熱門檢索關鍵字"
+            >
+              <Plus className="w-3 h-3" />
+              新增標籤
+            </button>
+          )}
+
+          {isTagsModified && (
+            <button
+              type="button"
+              onClick={handleResetDefaultTags}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-slate-400 hover:text-slate-700 underline ml-0.5"
+              title="恢復系統預設熱門檢索清單"
+            >
+              恢復預設
+            </button>
+          )}
         </div>
 
       </div>
 
       {/* Synchronized Status & Results Count Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 px-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500 px-1">
         <div className="flex items-center gap-2 flex-wrap">
           <span>
+            <strong className="text-blue-700 font-mono mr-1">{activeYear}年{activeMonth}月</strong>
             檢索結果共{' '}
-            <strong className="text-slate-900 dark:text-white font-mono tabular-nums text-sm font-bold">
+            <strong className="text-slate-900 font-mono tabular-nums text-sm font-bold">
               {filteredItems.length}
             </strong>{' '}
             項業務事項
           </span>
 
           {hasActiveFilters && (
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-[11px] text-blue-700 dark:text-blue-300">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[11px] text-blue-700">
               <span>已同步過濾：</span>
               {selectedCategoryFilter !== 'ALL' && (
                 <span className="font-semibold">
                   {selectedCategoryFilter === 'CURRENT_MONTH'
-                    ? `[當月申報項目 (${new Date().getMonth() + 1}月)]`
+                    ? `[${activeYear}年${activeMonth}月申報項目]`
                     : `[${selectedCategoryFilter.replace('定期辦理-', '')}]`}
                 </span>
               )}

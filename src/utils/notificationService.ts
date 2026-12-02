@@ -1,6 +1,7 @@
-import { ComplianceItem, TaskStatus } from '../types/compliance';
+import { ComplianceItem } from '../types/compliance';
 import { CustomTask } from '../components/ChecklistTracker';
 import { ReminderSetting, UpcomingDeadlineAlert } from '../types/reminder';
+import { PeriodTaskMap, getTaskStatusForPeriod } from './periodTasks';
 
 /**
  * Play a pleasant two-tone audio chime using the Web Audio API
@@ -85,7 +86,7 @@ export function dispatchNotification(
 export function calculateUpcomingDeadlines(
   items: ComplianceItem[],
   customTasks: CustomTask[],
-  tasks: Record<string, TaskStatus>,
+  periodTasks: PeriodTaskMap,
   settings: ReminderSetting,
   referenceDate: Date = new Date()
 ): UpcomingDeadlineAlert[] {
@@ -139,18 +140,16 @@ export function calculateUpcomingDeadlines(
 
   // 2. Process Standard Compliance Items (Monthly, Quarterly, Annual deadlines)
   items.forEach(item => {
-    const curStatus = tasks[item.id] || 'pending';
-    if (curStatus === 'completed' || curStatus === 'exempt') return;
     if (settings.highRiskOnly && item.keyRiskLevel !== 'high') return;
     if (!settings.categories.includes(item.category)) return;
 
     let targetDateStr: string | null = null;
+    let targetYear = currentYear;
+    let targetMonth = currentMonth;
 
     // Monthly regular items
     if (item.category === '定期辦理-每月' && typeof item.regularDay !== 'undefined') {
       let targetDay = 0;
-      let targetMonth = currentMonth;
-      let targetYear = currentYear;
 
       if (typeof item.regularDay === 'number') {
         targetDay = item.regularDay;
@@ -172,21 +171,40 @@ export function calculateUpcomingDeadlines(
       }
     }
 
+    // Quarterly items
+    if (item.category === '定期辦理-每季' && item.regularMonth && item.regularMonth.length > 0) {
+      const quarterlyDay = typeof item.regularDay === 'number' ? item.regularDay : 15;
+      for (let offset = 0; offset <= 12; offset++) {
+        const probe = new Date(currentYear, currentMonth - 1 + offset, 1);
+        const pYear = probe.getFullYear();
+        const pMonth = probe.getMonth() + 1;
+        if (item.regularMonth.includes(pMonth)) {
+          const testD = new Date(pYear, pMonth - 1, quarterlyDay, 23, 59, 59);
+          if (testD.getTime() >= referenceDate.getTime()) {
+            targetYear = pYear;
+            targetMonth = pMonth;
+            targetDateStr = formatDateStr(pYear, pMonth, quarterlyDay);
+            break;
+          }
+        }
+      }
+    }
+
     // Fixed key annual milestones
     if (item.category === '定期辦理-每年') {
-      // Parse known statutory dates
       const annualDates: Record<string, { month: number; day: number }> = {
-        'REG-A-03-15-1': { month: 3, day: 15 },
-        'REG-A-03-31-1': { month: 3, day: 31 },
-        'REG-A-03-31-2': { month: 3, day: 31 },
-        'REG-A-03-31-3': { month: 3, day: 31 },
-        'REG-A-04-30-1': { month: 4, day: 30 },
-        'REG-A-05-15-1': { month: 5, day: 15 },
-        'REG-A-06-30-1': { month: 6, day: 30 },
-        'REG-A-08-14-1': { month: 8, day: 14 },
-        'REG-A-08-31-1': { month: 8, day: 31 },
-        'REG-A-11-14-1': { month: 11, day: 14 },
-        'REG-A-12-31-1': { month: 12, day: 31 },
+        'REG-Y-01-10': { month: 1, day: 10 },
+        'REG-Y-01-15': { month: 1, day: 15 },
+        'REG-Y-01-31': { month: 1, day: 31 },
+        'REG-Y-02-28': { month: 2, day: 28 },
+        'REG-Y-03-15': { month: 3, day: 15 },
+        'REG-Y-03-31': { month: 3, day: 31 },
+        'REG-Y-04-30': { month: 4, day: 30 },
+        'REG-Y-05-31': { month: 5, day: 31 },
+        'REG-Y-06-30': { month: 6, day: 30 },
+        'REG-Y-07-31': { month: 7, day: 31 },
+        'REG-Y-08-31': { month: 8, day: 31 },
+        'REG-Y-12-31': { month: 12, day: 31 },
       };
 
       const matched = annualDates[item.id];
@@ -196,11 +214,17 @@ export function calculateUpcomingDeadlines(
         if (referenceDate.getTime() > testD.getTime()) {
           yr += 1;
         }
+        targetYear = yr;
+        targetMonth = matched.month;
         targetDateStr = formatDateStr(yr, matched.month, matched.day);
       }
     }
 
     if (targetDateStr) {
+      // Check status specifically for the target deadline period (so 11月 completed won't silence 12月!)
+      const periodStatus = getTaskStatusForPeriod(periodTasks, item, targetYear, targetMonth);
+      if (periodStatus === 'completed' || periodStatus === 'exempt') return;
+
       const deadline = new Date(targetDateStr + 'T23:59:59');
       const diffMs = deadline.getTime() - referenceDate.getTime();
       const daysRemaining = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
@@ -227,3 +251,4 @@ export function calculateUpcomingDeadlines(
   // Sort by daysRemaining ascending (nearest deadlines first)
   return alerts.sort((a, b) => a.daysRemaining - b.daysRemaining);
 }
+

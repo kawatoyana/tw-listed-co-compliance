@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { X, Copy, Check, AlertOctagon, ExternalLink, BookmarkPlus, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { ComplianceItem, TaskStatus } from '../types/compliance';
+import { getPeriodLabelForItem } from '../utils/periodTasks';
 
 interface ItemDetailModalProps {
   item: ComplianceItem | null;
   onClose: () => void;
   taskStatus?: TaskStatus;
   onUpdateStatus: (itemId: string, status: TaskStatus) => void;
+  selectedYear?: number;
+  selectedMonth?: number;
 }
 
 export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
@@ -14,10 +17,17 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   onClose,
   taskStatus,
   onUpdateStatus,
+  selectedYear,
+  selectedMonth,
 }) => {
   const [copied, setCopied] = useState(false);
 
   if (!item) return null;
+
+  const now = new Date();
+  const activeYear = selectedYear ?? now.getFullYear();
+  const activeMonth = selectedMonth ?? now.getMonth() + 1;
+  const periodLabel = getPeriodLabelForItem(item, activeYear, activeMonth);
 
   const handleCopyPath = () => {
     navigator.clipboard.writeText(item.mopsPath);
@@ -139,9 +149,12 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 
           {/* Status checklist trigger in modal */}
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between flex-wrap gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 申報追蹤狀態：
+              </span>
+              <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                {periodLabel}
               </span>
               <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs">
                 {(['pending', 'in_progress', 'completed', 'exempt'] as TaskStatus[]).map((st) => {
