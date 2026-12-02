@@ -193,13 +193,13 @@ export const ComplianceCalendar: React.FC<ComplianceCalendarProps> = ({
                       </span>
                     )}
                     {status === 'in_progress' && (
-                      <span className="flex items-center gap-1 text-[10px] text-blue-700 font-bold bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">
+                      <span className="flex items-center gap-1 text-[10px] text-sky-700 font-bold bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200">
                         <Clock className="w-3 h-3" />
                         進行中
                       </span>
                     )}
                     {status === 'finance' && (
-                      <span className="text-[10px] text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
+                      <span className="text-[10px] text-purple-700 font-bold bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">
                         財 (財務部)
                       </span>
                     )}
@@ -209,7 +209,7 @@ export const ComplianceCalendar: React.FC<ComplianceCalendarProps> = ({
                       </span>
                     )}
                     {status === 'exempt' && (
-                      <span className="text-[10px] text-purple-700 font-bold bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">
+                      <span className="text-[10px] text-slate-600 font-bold bg-slate-200/80 px-1.5 py-0.5 rounded border border-slate-300">
                         免申報
                       </span>
                     )}

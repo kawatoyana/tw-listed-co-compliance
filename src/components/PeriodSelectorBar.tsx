@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Users,
   Landmark,
+  Presentation,
   Plus,
   X,
 } from 'lucide-react';
@@ -64,6 +65,7 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
   const defaultDraftMonth = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
   const [boardDraftDate, setBoardDraftDate] = useState<string>('');
   const [shareholderDraftDate, setShareholderDraftDate] = useState<string>('');
+  const [investorConferenceDraftDate, setInvestorConferenceDraftDate] = useState<string>('');
   const [showOtherYearMeetings, setShowOtherYearMeetings] = useState(false);
 
   const isValidMeetingDate = (dateStr: string) => {
@@ -106,6 +108,22 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
     setShareholderDraftDate('');
   };
 
+  const addInvestorConferenceMeeting = (dateStr: string) => {
+    if (!isValidMeetingDate(dateStr)) return;
+    const existing = meetingSchedule.investorConferenceMeetings || [];
+    if (existing.some(m => m.date === dateStr)) {
+      setInvestorConferenceDraftDate('');
+      return;
+    }
+    const newEntry: MeetingEntry = { id: `ir_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, date: dateStr };
+    const sorted = [...existing, newEntry].sort((a, b) => a.date.localeCompare(b.date));
+    onUpdateMeetingSchedule({
+      ...meetingSchedule,
+      investorConferenceMeetings: sorted,
+    });
+    setInvestorConferenceDraftDate('');
+  };
+
   const removeBoardEntry = (id: string) => {
     onUpdateMeetingSchedule({
       ...meetingSchedule,
@@ -117,6 +135,15 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
     onUpdateMeetingSchedule({
       ...meetingSchedule,
       shareholderMeetings: meetingSchedule.shareholderMeetings.filter(m => m.id !== id),
+    });
+  };
+
+  const removeInvestorConferenceEntry = (id: string) => {
+    onUpdateMeetingSchedule({
+      ...meetingSchedule,
+      investorConferenceMeetings: (meetingSchedule.investorConferenceMeetings || []).filter(
+        m => m.id !== id
+      ),
     });
   };
 
@@ -136,8 +163,11 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
     onChangePeriod(d.getFullYear(), d.getMonth() + 1);
   };
 
-  const { boardDates: currentMonthBoardDates, shareholderDates: currentMonthShareholderDates } =
-    getMeetingDatesInMonth(meetingSchedule, selectedYear, selectedMonth);
+  const {
+    boardDates: currentMonthBoardDates,
+    shareholderDates: currentMonthShareholderDates,
+    investorConferenceDates: currentMonthInvestorConferenceDates,
+  } = getMeetingDatesInMonth(meetingSchedule, selectedYear, selectedMonth);
 
   const sortedBoardAll = [...meetingSchedule.boardMeetings].sort((a, b) =>
     a.date.localeCompare(b.date)
@@ -153,10 +183,25 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
   );
   const otherYearShareholderCount = sortedShareholderAll.length - yearShareholderMeetings.length;
 
+  const sortedInvestorConferenceAll = [...(meetingSchedule.investorConferenceMeetings || [])].sort(
+    (a, b) => a.date.localeCompare(b.date)
+  );
+  const yearInvestorConferenceMeetings = sortedInvestorConferenceAll.filter(
+    m => Number(m.date.split('-')[0]) === selectedYear
+  );
+  const otherYearInvestorConferenceCount =
+    sortedInvestorConferenceAll.length - yearInvestorConferenceMeetings.length;
+
   const displayedBoardMeetings = showOtherYearMeetings ? sortedBoardAll : yearBoardMeetings;
   const displayedShareholderMeetings = showOtherYearMeetings
     ? sortedShareholderAll
     : yearShareholderMeetings;
+  const displayedInvestorConferenceMeetings = showOtherYearMeetings
+    ? sortedInvestorConferenceAll
+    : yearInvestorConferenceMeetings;
+
+  const totalOtherYearMeetings =
+    otherYearBoardCount + otherYearShareholderCount + otherYearInvestorConferenceCount;
 
   return (
     <div
@@ -278,12 +323,12 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
           const handledCount = row.completed + row.exempt + row.finance + row.audit;
           const hasDone = handledCount > 0;
           const hasInProg = row.inProgress > 0;
-          const { boardDates: mBoard, shareholderDates: mShare } = getMeetingDatesInMonth(
-            meetingSchedule,
-            selectedYear,
-            row.month
-          );
-          const hasMeeting = mBoard.length > 0 || mShare.length > 0;
+          const {
+            boardDates: mBoard,
+            shareholderDates: mShare,
+            investorConferenceDates: mConf,
+          } = getMeetingDatesInMonth(meetingSchedule, selectedYear, row.month);
+          const hasMeeting = mBoard.length > 0 || mShare.length > 0 || mConf.length > 0;
 
           return (
             <button
@@ -292,7 +337,9 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
               onClick={() => onChangePeriod(selectedYear, row.month)}
               title={`${selectedYear}年${row.month}月：已處理 ${handledCount} / 當月應辦 ${row.dueTotal} 項${
                 mBoard.length > 0 ? `（含董事會 ${mBoard.join(', ')}）` : ''
-              }${mShare.length > 0 ? `（含股東會 ${mShare.join(', ')}）` : ''}`}
+              }${mShare.length > 0 ? `（含股東會 ${mShare.join(', ')}）` : ''}${
+                mConf.length > 0 ? `（含法說會 ${mConf.join(', ')}）` : ''
+              }`}
               className={`relative py-1.5 px-1 rounded-lg text-center transition-all border ${
                 isSelected
                   ? 'bg-blue-600 text-white border-blue-600 font-bold shadow-xs'
@@ -345,8 +392,8 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
         })}
       </div>
 
-      {/* Board Meeting & Shareholders' Meeting Multi-Date Linking Row */}
-      <div className="mt-3 pt-3 border-t border-slate-100 grid grid-cols-1 lg:grid-cols-2 gap-3">
+      {/* Board Meeting, Shareholders' Meeting & Investor Conference Multi-Date Linking Row */}
+      <div className="mt-3 pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         {/* Board Meetings (Multiple per year) */}
         <div className="bg-slate-50/70 border border-slate-200/80 rounded-xl p-3 flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -400,7 +447,7 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
           <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
             {displayedBoardMeetings.length === 0 ? (
               <span className="text-slate-400">
-                可於同一年度依序加入多場董事會日期（如 3月、5月、8月、11月），各該月將自動納入董事會應申報項目。
+                可於同一年度依序加入多場董事會日期（如 3月、5月、8月、11月），各該月將自動納入董事會重訊及董事會前置作業項目（不含股東會項目）。
               </span>
             ) : (
               displayedBoardMeetings.map((entry, idx) => {
@@ -441,7 +488,7 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
               })
             )}
 
-            {(otherYearBoardCount > 0 || otherYearShareholderCount > 0) && (
+            {totalOtherYearMeetings > 0 && (
               <button
                 type="button"
                 onClick={() => setShowOtherYearMeetings(!showOtherYearMeetings)}
@@ -449,7 +496,7 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
               >
                 {showOtherYearMeetings
                   ? `僅顯示 ${selectedYear} 年`
-                  : `檢視全部年度 (+${otherYearBoardCount + otherYearShareholderCount})`}
+                  : `檢視全部年度 (+${totalOtherYearMeetings})`}
               </button>
             )}
 
@@ -513,7 +560,7 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
           <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
             {displayedShareholderMeetings.length === 0 ? (
               <span className="text-slate-400">
-                可設定股東常會及多次臨時會日期，開會當月及前月前置應辦公告將自動納入「當月申報項目」。
+                可設定股東會日期，開會當月及前月將自動納入股東會前置（提案、30日前手冊、14日前年報、前2營業日僑外資）及會後法定申報項目（不含董事會項目）。
               </span>
             ) : (
               displayedShareholderMeetings.map((entry, idx) => {
@@ -557,6 +604,107 @@ export const PeriodSelectorBar: React.FC<PeriodSelectorBarProps> = ({
             {currentMonthShareholderDates.length > 0 && (
               <span className="text-[11px] font-semibold text-indigo-700 ml-auto whitespace-nowrap">
                 已連動 {selectedMonth} 月股東會 ({currentMonthShareholderDates.length} 場)
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Investor Conference (法說會日期 - Multiple per year) */}
+        <div className="bg-slate-50/70 border border-slate-200/80 rounded-xl p-3 flex flex-col gap-2 md:col-span-2 xl:col-span-1">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <Presentation className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <span className="text-xs font-bold text-slate-800">法說會日期</span>
+              <span className="text-[11px] text-slate-400">·</span>
+              <span className="text-[11px] text-slate-500 font-mono tabular-nums">
+                {selectedYear}年已排 {yearInvestorConferenceMeetings.length} 場
+              </span>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                addInvestorConferenceMeeting(investorConferenceDraftDate);
+              }}
+              className="flex items-center gap-1.5"
+            >
+              <input
+                type="date"
+                min={`${MIN_START_YEAR}-01-01`}
+                value={investorConferenceDraftDate}
+                onChange={(e) => setInvestorConferenceDraftDate(e.target.value)}
+                onBlur={() => {
+                  if (isValidMeetingDate(investorConferenceDraftDate)) {
+                    addInvestorConferenceMeeting(investorConferenceDraftDate);
+                  }
+                }}
+                aria-label="新增法說會日期"
+                className="px-2 py-1 text-xs font-mono bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+              <button
+                type="submit"
+                onMouseDown={(e) => e.preventDefault()}
+                disabled={!isValidMeetingDate(investorConferenceDraftDate)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  isValidMeetingDate(investorConferenceDraftDate)
+                    ? 'bg-teal-600 hover:bg-teal-700 text-white shadow-2xs'
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                加入場次
+              </button>
+            </form>
+          </div>
+
+          {/* Chronological Investor Conference List */}
+          <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+            {displayedInvestorConferenceMeetings.length === 0 ? (
+              <span className="text-slate-400">
+                可依年度加入多場法人說明會日期，排定月份將自動納入法說會申報、簡報上傳與影音揭露項目。
+              </span>
+            ) : (
+              displayedInvestorConferenceMeetings.map((entry, idx) => {
+                const [y, m, d] = entry.date.split('-').map(Number);
+                const isSameMonth = y === selectedYear && m === selectedMonth;
+                return (
+                  <div
+                    key={entry.id}
+                    className={`inline-flex items-center rounded-lg border transition-colors ${
+                      isSameMonth
+                        ? 'bg-teal-50 text-teal-950 border-teal-400 font-semibold'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-teal-300'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => jumpToDatePeriod(entry.date)}
+                      className="pl-2 pr-1 py-1 font-mono tabular-nums flex items-center gap-1 whitespace-nowrap"
+                      title={`切換至 ${y}年${m}月 檢視該場法說會連動項目`}
+                    >
+                      <span className="text-[10px] text-teal-700 font-sans font-semibold">
+                        第{idx + 1}場
+                      </span>
+                      <span>
+                        {showOtherYearMeetings ? entry.date : `${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}`}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeInvestorConferenceEntry(entry.id)}
+                      className="pr-1.5 pl-0.5 py-1 text-slate-400 hover:text-rose-600"
+                      title={`移除 ${entry.date}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })
+            )}
+
+            {currentMonthInvestorConferenceDates.length > 0 && (
+              <span className="text-[11px] font-semibold text-teal-700 ml-auto whitespace-nowrap">
+                已連動 {selectedMonth} 月法說會 ({currentMonthInvestorConferenceDates.length} 場)
               </span>
             )}
           </div>

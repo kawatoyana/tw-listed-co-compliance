@@ -240,10 +240,10 @@ export const PeriodHistoryModal: React.FC<PeriodHistoryModalProps> = ({
                     <span>應辦 {row.dueTotal} 項</span>
                     <div className="flex items-center gap-1.5 font-mono">
                       <span className="text-emerald-700 font-semibold">完 {row.completed}</span>
-                      <span className="text-blue-600 font-semibold">進 {row.inProgress}</span>
-                      {row.finance > 0 && <span className="text-indigo-600 font-semibold">財 {row.finance}</span>}
+                      <span className="text-sky-600 font-semibold">進 {row.inProgress}</span>
+                      {row.finance > 0 && <span className="text-purple-700 font-semibold">財 {row.finance}</span>}
                       {row.audit > 0 && <span className="text-amber-600 font-semibold">稽 {row.audit}</span>}
-                      {row.exempt > 0 && <span className="text-purple-600">免 {row.exempt}</span>}
+                      {row.exempt > 0 && <span className="text-slate-600">免 {row.exempt}</span>}
                     </div>
                   </div>
 
@@ -260,9 +260,9 @@ export const PeriodHistoryModal: React.FC<PeriodHistoryModalProps> = ({
                           {status === 'completed' ? (
                             <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
                           ) : status === 'in_progress' ? (
-                            <Clock className="w-3 h-3 text-blue-500 shrink-0" />
+                            <Clock className="w-3 h-3 text-sky-500 shrink-0" />
                           ) : status === 'finance' ? (
-                            <span className="text-[9px] px-1 bg-indigo-50 text-indigo-700 rounded font-bold shrink-0">
+                            <span className="text-[9px] px-1 bg-purple-50 text-purple-700 rounded font-bold shrink-0">
                               財
                             </span>
                           ) : status === 'audit' ? (
@@ -270,7 +270,7 @@ export const PeriodHistoryModal: React.FC<PeriodHistoryModalProps> = ({
                               稽
                             </span>
                           ) : (
-                            <span className="text-[9px] px-1 bg-purple-50 text-purple-600 rounded shrink-0">
+                            <span className="text-[9px] px-1 bg-slate-200/80 text-slate-600 rounded shrink-0">
                               免
                             </span>
                           )}

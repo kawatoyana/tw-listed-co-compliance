@@ -96,8 +96,8 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
       label: '進行中',
       count: inProgressCount,
       percent: inProgressPercent,
-      color: '#3b82f6', // blue-500
-      activeRing: 'ring-2 ring-blue-500 bg-blue-50/80 border-blue-300',
+      color: '#0ea5e9', // sky-500
+      activeRing: 'ring-2 ring-sky-500 bg-sky-50/80 border-sky-300',
       icon: Clock,
     },
     {
@@ -105,7 +105,7 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
       label: '未開始',
       count: pendingCount,
       percent: pendingPercent,
-      color: '#cbd5e1', // slate-300
+      color: '#e2e8f0', // slate-200
       activeRing: 'ring-2 ring-slate-400 bg-slate-100 border-slate-300',
       icon: CircleDashed,
     },
@@ -114,8 +114,8 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
       label: '財 (財務部)',
       count: financeCount,
       percent: financePercent,
-      color: '#6366f1', // indigo-500
-      activeRing: 'ring-2 ring-indigo-500 bg-indigo-50/80 border-indigo-300',
+      color: '#9333ea', // purple-600
+      activeRing: 'ring-2 ring-purple-500 bg-purple-50/80 border-purple-300',
       icon: Landmark,
     },
     {
@@ -132,8 +132,8 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
       label: '免 (免申報)',
       count: exemptCount,
       percent: exemptPercent,
-      color: '#a855f7', // purple-500
-      activeRing: 'ring-2 ring-purple-500 bg-purple-50/80 border-purple-300',
+      color: '#64748b', // slate-500 (gray)
+      activeRing: 'ring-2 ring-slate-500 bg-slate-200/70 border-slate-400',
       icon: AlertCircle,
     },
   ];
@@ -203,7 +203,7 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
                 cy={center}
                 r={radius}
                 fill="transparent"
-                stroke={hoveredSegment === 'pending' ? '#94a3b8' : '#cbd5e1'}
+                stroke={hoveredSegment === 'pending' ? '#cbd5e1' : '#e2e8f0'}
                 strokeWidth={hoveredSegment === 'pending' ? strokeWidth + 2 : strokeWidth}
                 strokeDasharray={`${pendLength} ${circumference - pendLength}`}
                 strokeDashoffset={pendOffset}
@@ -215,14 +215,14 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
               />
             )}
 
-            {/* In Progress */}
+            {/* In Progress (Sky Blue) */}
             {pLength > 0 && (
               <circle
                 cx={center}
                 cy={center}
                 r={radius}
                 fill="transparent"
-                stroke={hoveredSegment === 'in_progress' ? '#2563eb' : '#3b82f6'}
+                stroke={hoveredSegment === 'in_progress' ? '#0284c7' : '#0ea5e9'}
                 strokeWidth={hoveredSegment === 'in_progress' ? strokeWidth + 2 : strokeWidth}
                 strokeDasharray={`${pLength} ${circumference - pLength}`}
                 strokeDashoffset={pOffset}
@@ -234,14 +234,14 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
               />
             )}
 
-            {/* Exempt (免) */}
+            {/* Exempt (免 - Gray) */}
             {exLength > 0 && (
               <circle
                 cx={center}
                 cy={center}
                 r={radius}
                 fill="transparent"
-                stroke={hoveredSegment === 'exempt' ? '#9333ea' : '#a855f7'}
+                stroke={hoveredSegment === 'exempt' ? '#475569' : '#64748b'}
                 strokeWidth={hoveredSegment === 'exempt' ? strokeWidth + 2 : strokeWidth}
                 strokeDasharray={`${exLength} ${circumference - exLength}`}
                 strokeDashoffset={exOffset}
@@ -253,7 +253,7 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
               />
             )}
 
-            {/* Audit (稽) */}
+            {/* Audit (稽 - Amber) */}
             {audLength > 0 && (
               <circle
                 cx={center}
@@ -272,14 +272,14 @@ export const ComplianceProgressDonut: React.FC<ComplianceProgressDonutProps> = (
               />
             )}
 
-            {/* Finance (財) */}
+            {/* Finance (財 - Purple) */}
             {finLength > 0 && (
               <circle
                 cx={center}
                 cy={center}
                 r={radius}
                 fill="transparent"
-                stroke={hoveredSegment === 'finance' ? '#4f46e5' : '#6366f1'}
+                stroke={hoveredSegment === 'finance' ? '#7e22ce' : '#9333ea'}
                 strokeWidth={hoveredSegment === 'finance' ? strokeWidth + 2 : strokeWidth}
                 strokeDasharray={`${finLength} ${circumference - finLength}`}
                 strokeDashoffset={finOffset}

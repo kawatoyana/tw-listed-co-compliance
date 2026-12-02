@@ -168,11 +168,11 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                   };
                   const activeColors: Record<TaskStatus, string> = {
                     pending: 'bg-white text-slate-900 shadow-xs',
-                    in_progress: 'bg-blue-600 text-white shadow-xs',
+                    in_progress: 'bg-sky-600 text-white shadow-xs',
                     completed: 'bg-emerald-600 text-white shadow-xs',
-                    finance: 'bg-indigo-600 text-white shadow-xs',
+                    finance: 'bg-purple-600 text-white shadow-xs',
                     audit: 'bg-amber-600 text-white shadow-xs',
-                    exempt: 'bg-purple-600 text-white shadow-xs',
+                    exempt: 'bg-slate-600 text-white shadow-xs',
                   };
                   const isCurrent = taskStatus === st;
                   return (

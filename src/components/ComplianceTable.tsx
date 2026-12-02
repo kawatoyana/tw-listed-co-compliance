@@ -744,25 +744,25 @@ export const ComplianceTable: React.FC<ComplianceTableProps> = ({
                       content: <Clock className="w-3.5 h-3.5" />,
                       title: '進行中（點擊切換狀態或取消）',
                       badgeClass:
-                        'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100/70',
+                        'bg-sky-50 text-sky-600 border-sky-300 hover:bg-sky-100/70',
                     },
                     finance: {
                       content: <span className="font-bold leading-none">財</span>,
                       title: '財務部（自動帶入下月；點擊切換狀態）',
                       badgeClass:
-                        'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100/70',
+                        'bg-purple-50 text-purple-700 border-purple-300 hover:bg-purple-100/70',
                     },
                     audit: {
                       content: <span className="font-bold leading-none">稽</span>,
                       title: '稽核部（自動帶入下月；點擊切換狀態）',
                       badgeClass:
-                        'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100/70',
+                        'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100/70',
                     },
                     exempt: {
                       content: <span className="font-bold leading-none">免</span>,
                       title: '免申報（自動帶入下月；點擊切換狀態）',
                       badgeClass:
-                        'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100/70',
+                        'bg-slate-200/80 text-slate-600 border-slate-300 hover:bg-slate-200',
                     },
                   };
 
@@ -827,6 +827,11 @@ export const ComplianceTable: React.FC<ComplianceTableProps> = ({
                           {meetingTrigger.shareholderDatesInMonth.length > 0 && (
                             <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-800 border border-indigo-300 whitespace-nowrap">
                               股東會連動 ({meetingTrigger.shareholderDatesInMonth.map(d => d.slice(5)).join(', ')})
+                            </span>
+                          )}
+                          {meetingTrigger.investorConferenceDatesInMonth.length > 0 && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-teal-100 text-teal-800 border border-teal-300 whitespace-nowrap">
+                              法說會連動 ({meetingTrigger.investorConferenceDatesInMonth.map(d => d.slice(5)).join(', ')})
                             </span>
                           )}
                           {meetingTrigger.shareholderDatesInMonth.length === 0 &&
@@ -894,13 +899,13 @@ export const ComplianceTable: React.FC<ComplianceTableProps> = ({
               {
                 status: 'in_progress',
                 label: '進行中',
-                icon: <Clock className="w-3.5 h-3.5 text-blue-600" />,
+                icon: <Clock className="w-3.5 h-3.5 text-sky-600" />,
               },
               {
                 status: 'finance',
                 label: '財務部',
                 icon: (
-                  <span className="w-4 text-center text-[11px] font-bold text-indigo-600">
+                  <span className="w-4 text-center text-[11px] font-bold text-purple-700">
                     財
                   </span>
                 ),
@@ -918,7 +923,7 @@ export const ComplianceTable: React.FC<ComplianceTableProps> = ({
                 status: 'exempt',
                 label: '免申報',
                 icon: (
-                  <span className="w-4 text-center text-[11px] font-bold text-purple-600">
+                  <span className="w-4 text-center text-[11px] font-bold text-slate-600">
                     免
                   </span>
                 ),

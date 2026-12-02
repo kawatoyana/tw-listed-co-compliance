@@ -8,6 +8,7 @@ export interface MeetingEntry {
 export interface MeetingSchedule {
   boardMeetings: MeetingEntry[];
   shareholderMeetings: MeetingEntry[];
+  investorConferenceMeetings: MeetingEntry[];
 }
 
 export const MEETING_SCHEDULE_STORAGE_KEY = 'twse_compliance_meeting_schedule';
@@ -15,43 +16,51 @@ export const MEETING_SCHEDULE_STORAGE_KEY = 'twse_compliance_meeting_schedule';
 export const DEFAULT_MEETING_SCHEDULE: MeetingSchedule = {
   boardMeetings: [],
   shareholderMeetings: [],
+  investorConferenceMeetings: [],
 };
 
 /**
- * Compliance item IDs that must be reviewed/filed/announced when a Board Meeting (董事會) is held in that month.
+ * Core items strictly tied to Board Meetings (董事會相關項目，不含股東會會前/會後項目).
  */
 export const BOARD_MEETING_LINKED_ITEM_IDS = new Set<string>([
   'IRREG-24-MATERIAL-INFO',          // 重大訊息輸入公開資訊觀測站 (董事會決議次一營業日開盤前2小時)
-  'IRREG-MAT-DIRECTOR-OPINION',      // 獨立董事或審計委員會成員反對或保留意見及議事錄揭露 (召開日起2日內)
-  'IRREG-37-38-GOVERNANCE-OFFICER',  // 董事會組成、功能性委員會及公司治理主管設置異動申報 (變動後2日內)
-  'IRREG-35-36-EXECUTIVE-CHANGE',    // 會計主管、內部稽核主管任免異動申報 (經董事會決議2日內)
-  'IRREG-48-54-EMPLOYEE-COMP',       // 員工酬勞、董監事酬勞及基層員工調薪分派資訊申報 (董事會決議後2日內)
-  'IRREG-22-ASSET-ACQUISITION',      // 取得或處分重大資產、併購及衍生性商品損失申報
-  'IRREG-MAT-KEY-MANAGEMENT',        // 董事長、總經理、發言人及重要主管變動重大訊息
-  'IRREG-MAT-AUDITOR-CHANGE',        // 更換主辦簽證會計師重大訊息
-  'IRREG-05-AGM-PRE',                // 召開股東常會前置作業 (董事會決議開會日期及股利)
-  'IRREG-08-DIV-RIGHT',              // 除權除息公告及停止過戶手續 (董事會決議基準日)
-  'IRREG-34-PRIVATE-PLACEMENT',      // 私募有價證券申報作業 (董事會決議私募)
-  'IRREG-42-BUYBACK',                // 買回本公司股份 (實施庫藏股) 決議申報
-  'IRREG-MAT-CAPITAL-REDUCTION',     // 董事會決議減資申報
-  'IRREG-25-26-PRESS-HALT',          // 重大訊息說明記者會及暫停／恢復交易申請
+  'IRREG-05-AGM-PRE-1',              // (1) 董事會決議開會日期前：事前登記作業
+  'IRREG-05-AGM-PRE-2',              // (2) 董事會決議開會日及股利：次一營業日開盤前2小時重訊
+  'IRREG-05-AGM-PRE-3',              // (3) 停止過戶前至少12個營業日前：公告開會事由及停止過戶並上傳董事會議事錄
+  'IRREG-05-AGM-PRE-5',              // (5) 董事會決議候選人名單後2日內或開會40日前：公告候選人名單及未列入理由
 ]);
 
 /**
- * Compliance item IDs that must be reviewed/filed/announced when a Shareholders' Meeting (股東會) is held in that month.
+ * Items triggered in month M-1 before a Shareholders' Meeting (e.g., 30-day pre-AGM notice/handbook & nomination/proposal announcement).
+ */
+const AGM_NEXT_MONTH_PRE_ITEM_IDS = new Set<string>([
+  'IRREG-05-AGM-PRE-4',              // (4) 受理提名與股東提案截止後2日內：公告被提名人與提案內容
+  'IRREG-05-AGM-PRE-6',              // (6) 股東會開會30日前：上傳開會通知書、委託書、議事手冊(含英文版)
+]);
+
+/**
+ * Core items strictly tied to Shareholders' Meetings (股東會相關項目，不含董事會決議項目).
  */
 export const SHAREHOLDER_MEETING_LINKED_ITEM_IDS = new Set<string>([
-  'IRREG-05-AGM-PRE',                // 股東常會前置作業 (開會14日前年報、開會前2營業日僑外投資持股)
-  'IRREG-05-AGM-POST',               // 股東常會閉會後法定申報 (次一營業日重訊、當日決議當選、20日內議事錄、10日內董監聲明書)
-  'IRREG-06-07-EGM',                 // 召開股東臨時會洽辦及會後申報
-  'IRREG-08-DIV-RIGHT',              // 除權公告、除息公告、發放股利及停止過戶手續
+  'IRREG-05-AGM-PRE-4',              // (4) 受理提名與股東提案截止後2日內：公告被提名人與提案內容
+  'IRREG-05-AGM-PRE-6',              // (6) 股東會開會30日前：上傳開會通知書、委託書、議事手冊(含英文版)
+  'IRREG-05-AGM-PRE-7',              // (7) 股東會開會14日前：上傳股東會年報(含英文版)及前十大股東相互關係表
+  'IRREG-05-AGM-PRE-8',              // (8) 股東會前2個營業日：申報僑外投資持股情形
+  'IRREG-05-AGM-POST',               // 股東常會閉會後法定申報 (次一營業日重訊、當日決議、20日內議事錄)
   'IRREG-24-MATERIAL-INFO',          // 股東會重要決議重大訊息
-  'IRREG-37-38-GOVERNANCE-OFFICER',  // 改選後董事會組成及功能性委員會異動申報
+]);
+
+/**
+ * Core routine compliance item IDs that apply to an Investor Conference (法人說明會) held in that month.
+ */
+export const INVESTOR_CONFERENCE_LINKED_ITEM_IDS = new Set<string>([
+  'IRREG-33-INVESTOR-CONF',          // 法人說明會（法說會）申報轉重訊、簡報上傳及錄音影音揭露
 ]);
 
 export interface ItemMeetingTrigger {
   boardDatesInMonth: string[];
   shareholderDatesInMonth: string[];
+  investorConferenceDatesInMonth: string[];
   upcomingNextMonthShareholderDates: string[];
   isTriggered: boolean;
 }
@@ -65,6 +74,9 @@ export function loadMeetingSchedule(): MeetingSchedule {
       return {
         boardMeetings: Array.isArray(parsed.boardMeetings) ? parsed.boardMeetings : [],
         shareholderMeetings: Array.isArray(parsed.shareholderMeetings) ? parsed.shareholderMeetings : [],
+        investorConferenceMeetings: Array.isArray(parsed.investorConferenceMeetings)
+          ? parsed.investorConferenceMeetings
+          : [],
       };
     }
   } catch (e) {
@@ -83,16 +95,20 @@ export function getMeetingDatesInMonth(
   schedule: MeetingSchedule,
   year: number,
   month: number
-): { boardDates: string[]; shareholderDates: string[] } {
-  const boardDates = schedule.boardMeetings
+): { boardDates: string[]; shareholderDates: string[]; investorConferenceDates: string[] } {
+  const boardDates = (schedule.boardMeetings || [])
     .map(m => m.date)
     .filter(d => matchesYearMonth(d, year, month))
     .sort();
-  const shareholderDates = schedule.shareholderMeetings
+  const shareholderDates = (schedule.shareholderMeetings || [])
     .map(m => m.date)
     .filter(d => matchesYearMonth(d, year, month))
     .sort();
-  return { boardDates, shareholderDates };
+  const investorConferenceDates = (schedule.investorConferenceMeetings || [])
+    .map(m => m.date)
+    .filter(d => matchesYearMonth(d, year, month))
+    .sort();
+  return { boardDates, shareholderDates, investorConferenceDates };
 }
 
 export function getItemMeetingTrigger(
@@ -101,35 +117,45 @@ export function getItemMeetingTrigger(
   month: number,
   schedule: MeetingSchedule
 ): ItemMeetingTrigger {
-  const { boardDates, shareholderDates } = getMeetingDatesInMonth(schedule, year, month);
+  const { boardDates, shareholderDates, investorConferenceDates } = getMeetingDatesInMonth(
+    schedule,
+    year,
+    month
+  );
 
-  // Also check if a Shareholder Meeting is in the next month (for 30-day pre-AGM filing like 議事手冊上傳)
+  // Also check if a Shareholder Meeting is in the next month (for 30-40 day pre-AGM filing like 議事手冊上傳)
   const nextMonthDate = new Date(year, month, 1); // month is 1-based so (year, month, 1) is next month
   const nextY = nextMonthDate.getFullYear();
   const nextM = nextMonthDate.getMonth() + 1;
-  const nextShareholderDates = schedule.shareholderMeetings
+  const nextShareholderDates = (schedule.shareholderMeetings || [])
     .map(m => m.date)
     .filter(d => matchesYearMonth(d, nextY, nextM))
     .sort();
 
   const matchedBoard = BOARD_MEETING_LINKED_ITEM_IDS.has(itemId) ? boardDates : [];
   const matchedShareholder = SHAREHOLDER_MEETING_LINKED_ITEM_IDS.has(itemId) ? shareholderDates : [];
-  const matchedNextPre =
-    (itemId === 'IRREG-05-AGM-PRE' || itemId === 'IRREG-06-07-EGM') ? nextShareholderDates : [];
+  const matchedInvestorConf = INVESTOR_CONFERENCE_LINKED_ITEM_IDS.has(itemId)
+    ? investorConferenceDates
+    : [];
+  const matchedNextPre = AGM_NEXT_MONTH_PRE_ITEM_IDS.has(itemId) ? nextShareholderDates : [];
 
   return {
     boardDatesInMonth: matchedBoard,
     shareholderDatesInMonth: matchedShareholder,
+    investorConferenceDatesInMonth: matchedInvestorConf,
     upcomingNextMonthShareholderDates: matchedNextPre,
     isTriggered:
-      matchedBoard.length > 0 || matchedShareholder.length > 0 || matchedNextPre.length > 0,
+      matchedBoard.length > 0 ||
+      matchedShareholder.length > 0 ||
+      matchedInvestorConf.length > 0 ||
+      matchedNextPre.length > 0,
   };
 }
 
 /**
  * Unified single source of truth for whether an item belongs to the target month's "當月申報項目":
- * Includes regular monthly/quarterly/annual items scheduled for `month` PLUS any Board/Shareholder meeting items
- * triggered by meeting dates in `(year, month)`.
+ * Includes regular monthly/quarterly/annual items scheduled for `month` PLUS any Board/Shareholder/Investor Conference
+ * meeting items triggered by meeting dates in `(year, month)`.
  */
 export function isItemDueInMonth(
   item: ComplianceItem,
